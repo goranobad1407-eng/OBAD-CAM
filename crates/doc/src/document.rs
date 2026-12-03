@@ -6057,6 +6057,12 @@ pub struct Document {
     /// Weld graphics, independent of timeline features and bodies.
     #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "crate::weld::deserialize_records")]
     pub welds: Vec<crate::weld::WeldRecord>,
+    /// OBAD-CAM machining setups: named work coordinate systems, exact CAD body references and
+    /// box stock. They are document data, not view state, so they save, undo and reopen like any
+    /// other design change. Older designs have none; upstream SolidCraft opens a design that has
+    /// them with its newer-file warning and does not evaluate or alter this field.
+    #[serde(default, skip_serializing_if = "obad_cam_core::Manufacturing::is_empty")]
+    pub cam: obad_cam_core::Manufacturing,
     /// What was hidden when the design was saved. A session takes it from here when the design
     /// opens and keeps the live state itself (`browser.visibility`: saved, and undone like any
     /// other change), so a document in a session leaves this empty; the session puts it back when
@@ -6435,6 +6441,7 @@ impl Document {
             view_frame: None,
             notes: Vec::new(),
             welds: Vec::new(),
+            cam: Default::default(),
             visibility: Visibility::default(),
             drawings: Vec::new(),
             plugin_data: Default::default(),

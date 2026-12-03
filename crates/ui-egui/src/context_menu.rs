@@ -758,15 +758,14 @@ pub fn items(app: &SolveApp, target: &Target) -> Vec<Item> {
         Target::Workspace => {
             let rendering = crate::render_workspace::active(app);
             let drawing = crate::drawing_workspace::active(app) || crate::workspace::sheet_scope(app);
-            // Design, then Drawing (the owner's order), then Render: the workspaces there are. Ones still
-            // to come aren't listed.
+            let manufacturing = crate::workspace::manufacturing_active(app);
+            // Design, then Drawing (the owner's order), then Render, then Manufacturing: the
+            // workspaces there are. Ones still to come aren't listed.
             let plugin = crate::plugin_workspaces::active_id(app).is_some();
             let mut items = vec![
-                act("ui.workspace.design", "Design", "ws_design").with(json!({"workspace":"design"})).key(if rendering || drawing || plugin {
-                    ""
-                } else {
-                    "current"
-                }),
+                act("ui.workspace.design", "Design", "ws_design")
+                    .with(json!({"workspace":"design"}))
+                    .key(if rendering || drawing || plugin || manufacturing { "" } else { "current" }),
                 act("ui.workspace.drawing", "Drawing", "ws_drawing")
                     .with(json!({"workspace":"drawing"}))
                     .key(if drawing { "current" } else { "" })
@@ -782,6 +781,10 @@ pub fn items(app: &SolveApp, target: &Target) -> Vec<Item> {
                         crate::render_workspace::entry_open(app)
                     },
                 ),
+                act("ui.workspace.manufacturing", "Manufacturing", "ws_manufacturing")
+                    .with(json!({"workspace":"manufacturing"}))
+                    .key(if manufacturing { "current" } else { "" })
+                    .on(crate::workspace::switcher_available(app)),
             ];
             items.extend(crate::plugin_workspaces::switcher_items(app));
             items
@@ -3152,8 +3155,10 @@ pub fn run_item(app: &mut SolveApp, item: &Item, at: Pos2) {
                 app.set_status(e, true);
             }
         }
-        id if matches!(id, "ui.workspace" | "ui.workspace.design" | "ui.workspace.render" | "ui.workspace.drawing")
-            || id.starts_with("ui.workspace.plugin:") =>
+        id if matches!(
+            id,
+            "ui.workspace" | "ui.workspace.design" | "ui.workspace.render" | "ui.workspace.drawing" | "ui.workspace.manufacturing"
+        ) || id.starts_with("ui.workspace.plugin:") =>
         {
             let result = p.get("workspace").and_then(Value::as_str).map_or(Ok(()), |workspace| crate::workspace::enter(app, workspace));
             if let Err(error) = result {
@@ -4291,6 +4296,7 @@ fn workspace_style(item: &Item) -> Option<WorkspaceStyle> {
         "Design" => ("design", "ui.workspace_design_description", "ui.workspace_design_tabs", None),
         "Render" => ("render", "ui.workspace_render_description", "ui.workspace_render_tabs", Some(solidcraft_theme::AccentRamp::Render)),
         "Drawing" => ("drawing", "ui.workspace_drawing_description", "ui.workspace_drawing_tabs", None),
+        "Manufacturing" => ("manufacturing", "ui.workspace_manufacturing_description", "ui.workspace_manufacturing_tabs", None),
         _ => return None,
     };
     Some(WorkspaceStyle { slug, description, tabs, ramp })

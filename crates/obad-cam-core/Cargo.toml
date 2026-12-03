@@ -1,0 +1,18 @@
+[package]
+name = "obad-cam-core"
+description = "OBAD-CAM manufacturing domain: stable setup ids, work coordinate systems, box stock and validation"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The kernel-neutral vector type shared by the application and every kernel.
+solidcraft-kernel-api = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }

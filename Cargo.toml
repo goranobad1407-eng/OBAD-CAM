@@ -33,6 +33,8 @@ solidcraft-features-shaft-spline = { path = "crates/features-shaft-spline" }
 solidcraft-features-weld = { path = "crates/features-weld" }
 solidcraft-features-plastic = { path = "crates/features-plastic" }
 solidcraft-features-cam = { path = "crates/features-cam" }
+# OBAD-CAM's manufacturing domain: persistent setups, work coordinate systems and stock.
+obad-cam-core = { path = "crates/obad-cam-core" }
 solidcraft-sketch = { path = "crates/sketch" }
 solidcraft-kernel = { path = "crates/kernel" }
 solidcraft-kernel-services = { path = "crates/kernel/services" }

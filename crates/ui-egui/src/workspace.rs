@@ -11,6 +11,19 @@ pub fn render_tab(tab: &str) -> bool {
     RENDER_TABS.contains(&tab)
 }
 
+/// The Manufacturing workspace's ribbon tabs. Manufacturing is a mode over the same design view,
+/// document and camera, not a second application window or renderer.
+pub const CAM_TABS: &[&str] = &["CAM SETUP"];
+
+pub fn manufacturing_tab(tab: &str) -> bool {
+    CAM_TABS.contains(&tab)
+}
+
+/// Whether the Manufacturing workspace owns the ribbon now.
+pub fn manufacturing_active(app: &crate::SolveApp) -> bool {
+    manufacturing_tab(&app.ui.tab)
+}
+
 /// A tab's registry name in normal word casing: "SHEET METAL" → "Sheet Metal".
 pub fn word_cased(name: &str) -> String {
     name.split_whitespace()
@@ -45,6 +58,7 @@ pub fn tab_label(tab: &str) -> &str {
         "DRAWING ANNOTATE" => "Annotate",
         "DRAWING PARTS" => "Parts & Tables",
         "DRAWING REVIEW" => "Review",
+        "CAM SETUP" => "Setup",
         _ => tab.strip_prefix("RENDER ").unwrap_or(tab),
     }
 }
@@ -54,13 +68,37 @@ pub fn enter(app: &mut crate::SolveApp, workspace: &str) -> Result<(), String> {
     if workspace.starts_with("plugin:") {
         return crate::plugin_workspaces::enter(app, workspace);
     }
-    if !matches!(workspace, "design" | "render" | "drawing") {
+    if !matches!(workspace, "design" | "render" | "drawing" | "manufacturing") {
         return Err(tr!(app, "ui.plugin_workspace.unknown").to_owned());
     }
     // Leaving is best effort: a plugin workspace that cannot restore its layout must never trap
     // the user away from the built-in workspaces.
     if let Some(reason) = crate::plugin_workspaces::leave_best_effort(app) {
         app.messages.push(&reason, true, crate::now_ms());
+    }
+    if workspace == "manufacturing" {
+        // Manufacturing is the design view with the manufacturing ribbon and panel: leave any
+        // drawing or render view first, then keep the same model view, camera and selection.
+        if crate::drawing_workspace::active(app) {
+            crate::drawing_workspace::enter(app, false)?;
+        }
+        if crate::render_workspace::active(app) {
+            crate::render_workspace::enter(app, false)?;
+        }
+        if !manufacturing_active(app) {
+            // Only a Design tab is restored on return; Drawing and Render have their own
+            // workspaces and tabs, and leaving them above has already ended those views.
+            app.cam_panel.return_tab = Some(app.ui.tab.clone()).filter(|tab| !drawing_tab(tab) && !render_tab(tab));
+        }
+        app.ui.tab = CAM_TABS[0].into();
+        app.ui.ribbon_context = None;
+        app.ui.sketch_return_tab = None;
+        return Ok(());
+    }
+    if manufacturing_active(app) {
+        let restore = app.cam_panel.return_tab.take().filter(|tab| !manufacturing_tab(tab));
+        app.ui.tab = restore.unwrap_or_else(|| "MODEL".into());
+        app.ui.ribbon_context = None;
     }
     if app.preferences.workspace_follows_view {
         return focus_workspace(app, workspace);
@@ -81,7 +119,7 @@ fn enter_legacy(app: &mut crate::SolveApp, workspace: &str) -> Result<(), String
             crate::drawing_workspace::enter(app, false)?;
             crate::render_workspace::enter(app, workspace == "render")
         }
-        _ => Err("workspace must be design, render or drawing".into()),
+        _ => Err("workspace must be design, render, drawing or manufacturing".into()),
     }
 }
 
@@ -296,7 +334,7 @@ fn focus_workspace(app: &mut crate::SolveApp, workspace: &str) -> Result<(), Str
         "design" => ViewKind::Model,
         "render" => ViewKind::Render,
         "drawing" => ViewKind::Sheet,
-        _ => return Err("workspace must be design, render or drawing".into()),
+        _ => return Err("workspace must be design, render, drawing or manufacturing".into()),
     };
     crate::sketch_view::sync(app)?;
     let origin = app.view_windows.current_window();
@@ -378,6 +416,7 @@ pub const TAB_ACCENTS: TabTable = TabTable::new(&[
     tab_style("INSPECT", AccentRamp::Main, None),
     tab_style("MANAGE", AccentRamp::Main, None),
     tab_style("VIEW", AccentRamp::Main, None),
+    tab_style("CAM SETUP", AccentRamp::Main, None),
     tab_style("RENDER", AccentRamp::Render, None),
     tab_style("RENDER APPEARANCE", AccentRamp::Render, None),
     tab_style("RENDER SCENE", AccentRamp::Render, None),
@@ -920,6 +959,9 @@ pub const SECTIONS: &[Section] = &[
         ids: &["material.assign", "appearance.assign", "material.properties.validate", "library.inspect", "library.export", "library.apply"],
     },
     Section { tab: "MANAGE", panel: "RULES", promoted: 3, ids: &["sheet.manage_rules", "plastic.manage_rules", "plastic.assign_rule"] },
+    // Manufacturing's first ribbon: only the implemented setup workflow. Later milling, tooling,
+    // simulation and NC categories join this tab when each has a working command.
+    Section { tab: "CAM SETUP", panel: "SETUP", promoted: 4, ids: &["cam.setup.create", "cam.setup.list", "cam.setup.update", "cam.setup.delete"] },
     Section {
         tab: "MANAGE",
         panel: "DESIGN",
@@ -1442,6 +1484,9 @@ pub fn set_tab_shown(app: &mut crate::SolveApp, tab: &str, shown: bool) {
 
 /// Every design tab stays hidden until the person chooses to show it again.
 pub fn visible_tabs(app: &crate::SolveApp) -> Vec<&'static str> {
+    if manufacturing_active(app) {
+        return CAM_TABS.to_vec();
+    }
     if crate::drawing_workspace::active(app) || sheet_scope(app) {
         let mut tabs = DRAWING_TABS.to_vec();
         if app.session.active_sheet_sketch.as_ref().is_some_and(|entry| entry.view == Some(app.docs.views.active().id)) {
@@ -1488,6 +1533,10 @@ pub fn starts_a_sketch(app: &crate::SolveApp, id: &str) -> bool {
 pub fn sync_context(app: &mut crate::SolveApp) {
     // A plugin workspace owns the ribbon while it is shown.
     if crate::plugin_workspaces::active_id(app).is_some() {
+        return;
+    }
+    // The Manufacturing ribbon and panel stay put while its model view is focused.
+    if manufacturing_active(app) {
         return;
     }
     if sheet_scope(app) {

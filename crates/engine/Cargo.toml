@@ -62,9 +62,13 @@ solidcore-record = { workspace = true }
 solidcraft-color = { workspace = true }
 solidcraft-control = { workspace = true }
 solidcraft-geom = { workspace = true }
+# The kernel-neutral point/vector type used by manufacturing setup data.
+solidcraft-kernel-api = { workspace = true }
 solidcraft-sketch = { workspace = true }
 solidcraft-kernel = { workspace = true }
 solidcraft-features-cam = { workspace = true }
+# OBAD-CAM manufacturing setup data (cam.setup.*).
+obad-cam-core = { workspace = true }
 solidcraft-doc = { workspace = true }
 solidcraft-dynamics = { workspace = true }
 solidcraft-io = { workspace = true }

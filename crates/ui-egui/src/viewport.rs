@@ -8489,6 +8489,44 @@ fn build_highlight_with_projection(app: &SolveApp, projection: impl FnOnce() -> 
     let view_size = origin_size(app.cam.half_height());
     // The feature names the origin loops below ask for, cached per document Arc (#7313 review).
     let feature_names = FeatureNames::cached(app);
+    // Manufacturing overlays read the document's setups and draw over the same model view: the
+    // stock is reference geometry (never a solid and never a mesh decision), and the work
+    // coordinate system's origin and axes are shown so the setup can be checked on the part.
+    if crate::workspace::manufacturing_active(app) {
+        for setup in &app.session.doc.cam.setups {
+            // A damaged or hand-edited file may hold non-finite values; never hand those to the
+            // renderer. The panel still lists the setup and says it is invalid.
+            if setup.validate().is_err() {
+                continue;
+            }
+            let selected = app.cam_panel.selected == Some(setup.id.0);
+            let col = c4(if selected { t.sel_edge } else { t.construction_geom });
+            let width = if selected { 2.5 } else { 1.5 };
+            let corners = setup.stock.corners();
+            for (a, b) in obad_cam_core::BoxStock::EDGES {
+                if let (Some(a), Some(b)) = (corners.get(a), corners.get(b)) {
+                    reference_line(&mut sc, a.to_f32(), b.to_f32(), col, width, false);
+                }
+            }
+            let origin = setup.wcs.origin;
+            let len = (view_size * 0.6).clamp(5.0, 200.0);
+            for (axis, colour) in [(setup.wcs.x_axis, t.axis_x), (setup.wcs.y_axis, t.axis_y), (setup.wcs.z_axis, t.axis_z)] {
+                let end = Vec3::new(origin.x + axis.x * len, origin.y + axis.y * len, origin.z + axis.z * len);
+                reference_line(&mut sc, origin.to_f32(), end.to_f32(), c4(colour), if selected { 3.0 } else { 2.0 }, true);
+            }
+            let dot = (len * 0.06).max(0.5);
+            let mark = sc.color(c4(t.sel_edge));
+            for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+                sc.line(
+                    Vec3::new(origin.x - axis.x * dot, origin.y - axis.y * dot, origin.z - axis.z * dot).to_f32(),
+                    Vec3::new(origin.x + axis.x * dot, origin.y + axis.y * dot, origin.z + axis.z * dot).to_f32(),
+                    mark,
+                    2.0,
+                    true,
+                );
+            }
+        }
+    }
     if !product {
         // The design Origin's axes are the size at the origin's own depth (#24137), as `pick` sizes them.
         let size = origin_axis_size_at(app, Vec3::ZERO);
