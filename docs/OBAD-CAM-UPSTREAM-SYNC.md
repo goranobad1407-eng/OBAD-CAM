@@ -118,6 +118,16 @@ releases.
 Integration is always a person running `cargo xtask upstream integrate` and reviewing the
 result. Release detection and binary distribution remain separate.
 
+Verified 2026-12-03: workflow runs `47075600213` and `47076052591` passed. The first created
+tracking issue #1 for 134 new upstream commits; the second reported the same SHA as already
+reported and did not create a duplicate. The integration command was tested on `main` and
+stopped at the expected `README.md` conflict without changing `main`; the test branch was
+then aborted and deleted.
+
+At that check the recorded revision was `ba0189f952e1c9165557c3a3623f53a75763655c`
+(SolidCraft 0.54.0), upstream was `1a7ba4b495a92282f3fefa7cd28a95531ad1a93a` and the latest
+non-nightly upstream tag was `v0.54.1`. Nothing from that update has been integrated yet.
+
 ## Conflict hotspots and intended policy
 
 | Area | Files | Policy |
