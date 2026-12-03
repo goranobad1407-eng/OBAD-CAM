@@ -68,6 +68,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ "$(gh api "repos/$GH_REPO" --jq '.has_issues')" != "true" ]; then
+            echo "Issues are disabled in $GH_REPO; the detection result is in the job summary. No issue was created."
+            exit 0
+          fi
           sha="$(jq -r '.upstream_commit' upstream-check.json)"
           marker="<!-- obad-upstream:${sha} -->"
           body="$(mktemp)"
