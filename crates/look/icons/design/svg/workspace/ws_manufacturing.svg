@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Ws manufacturing</title>
+  <path d="M31.5 6L38.5 10L38.5 20L31.5 24L24.5 20L24.5 10Z" fill="#328bd3" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M31.5 24L31.5 30" fill="none" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M27.5 30L35.5 30L35.5 37L31.5 41L27.5 37Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M11 36L31.5 26L52 36L31.5 46Z" fill="#e2e8ef" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M11 36L11 49L31.5 60L31.5 46Z" fill="#b8c3cf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M52 36L52 49L31.5 60L31.5 46Z" fill="#8e9faf" stroke="#34465b" stroke-width="2.55" stroke-linejoin="round" stroke-linecap="round"/>
+  <path d="M8 56L14 50M8 50L14 56" fill="none" stroke="#328bd3" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>
+</svg>

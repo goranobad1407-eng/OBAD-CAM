@@ -13,6 +13,8 @@ workspace = true
 [dependencies]
 solidcraft-features-drawing = { workspace = true }
 solidcraft-features-plastic = { workspace = true }
+# OBAD-CAM's persistent manufacturing setup data (setups, WCS, box stock).
+obad-cam-core = { workspace = true }
 solidcraft-viewport = { workspace = true }
 solidcore-record = { workspace = true }
 solidcraft-color = { workspace = true }

@@ -38,6 +38,9 @@ pub mod browser_search;
 #[cfg(test)]
 mod browser_search_tests;
 mod brush_3d;
+pub mod cam_panel;
+#[cfg(test)]
+mod cam_workspace_tests;
 pub mod canvas;
 mod card_resize;
 pub mod cli_link;
@@ -937,6 +940,9 @@ pub struct SolveApp {
     pub viewport: viewport::ViewportState,
     pub render_workspace: render_workspace::State,
     pub drawing_workspace: drawing_workspace::State,
+    /// The Manufacturing workspace's transient panel state; the setups themselves live in the
+    /// design document.
+    pub cam_panel: cam_panel::State,
     pub tool: Option<tools::Tool>,
     pub(crate) ink_color: Option<[u8; 3]>,
     pub(crate) ink_diameter: f64,
@@ -1415,6 +1421,7 @@ impl SolveApp {
             viewport: viewport::ViewportState::default(),
             render_workspace,
             drawing_workspace: Default::default(),
+            cam_panel: Default::default(),
             tool: None,
             ink_color: None,
             ink_diameter: solidcraft_engine::sketch::DEFAULT_INK_DIAMETER,
@@ -5790,6 +5797,7 @@ impl SolveApp {
         // Refresh persistent chrome before the host's early confirmation pair.
         self.viewport.host_windows = ui_kit::Container::host_window_regions(ui.ctx());
         viewport::refresh_layout(self, ui.ctx());
+        cam_panel::show(self, ui.ctx());
         // Before the dialog: a click on the view's OK or Cancel is for this frame's dialog.
         if self.view_windows.child_tool_owner(self.docs.current_tab()).is_none() {
             view_confirm::show(self, ui.ctx());

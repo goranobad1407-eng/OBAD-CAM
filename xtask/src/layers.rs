@@ -63,6 +63,9 @@ pub const TABLE: &[(&str, Class)] = &[
     ("develop", Class::Layer(1)),
     // feature maths that left solidcore, one crate a feature area: below the kernel adapter, whose interface families call them
     ("features-cam", Class::Layer(1)),
+    // OBAD-CAM manufacturing setup data: exact body references, work coordinate systems, stock;
+    // no UI, no kernel implementation and no toolpaths.
+    ("obad-cam-core", Class::Layer(1)),
     ("features-cell-grid", Class::Layer(1)),
     ("features-drawing", Class::Layer(1)),
     ("features-fabrication", Class::Layer(1)),

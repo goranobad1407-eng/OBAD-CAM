@@ -3968,6 +3968,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obad-cam-core"
+version = "0.54.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "solidcraft-kernel-api",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "objc-sys"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6338,6 +6348,7 @@ name = "solidcraft-doc"
 version = "0.54.0"
 dependencies = [
  "log",
+ "obad-cam-core",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -6380,6 +6391,7 @@ dependencies = [
  "flate2",
  "image",
  "log",
+ "obad-cam-core",
  "png",
  "quick-xml",
  "resvg",
@@ -6405,6 +6417,7 @@ dependencies = [
  "solidcraft-icon-svg",
  "solidcraft-io",
  "solidcraft-kernel",
+ "solidcraft-kernel-api",
  "solidcraft-mesh-fit",
  "solidcraft-panel-layout",
  "solidcraft-profile",
@@ -6868,6 +6881,7 @@ dependencies = [
  "log",
  "minisign-verify",
  "nix 0.31.3",
+ "obad-cam-core",
  "pollster 0.4.0",
  "proc-macro2",
  "quote",
