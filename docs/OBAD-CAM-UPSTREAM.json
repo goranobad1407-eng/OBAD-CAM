@@ -1,0 +1,9 @@
+{
+  "integration_tool": "manual baseline recorded with the OBAD-CAM branding foundation",
+  "integrated_commit": "ba0189f952e1c9165557c3a3623f53a75763655c",
+  "integrated_date": "2026-12-03T05:28:26Z",
+  "integrated_version": "0.54.0",
+  "recorded_at": "2026-12-03T09:16:07Z",
+  "product_branch": "main",
+  "upstream": "https://github.com/tangency-labs/solidcraft"
+}

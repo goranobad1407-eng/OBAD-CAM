@@ -39,6 +39,7 @@ mod test_nextest;
 mod typescript;
 mod ui_containers;
 mod ui_text_ids;
+mod upstream;
 mod web_offline;
 mod web_offline_test;
 mod web_size;
@@ -138,6 +139,10 @@ commands:
                   write THIRD-PARTY-LICENSES.txt (the licences of every shipped crate, embedded
                   in the programs); --check only reports when it is out of date: pull requests
                   leave it to the Generated files workflow on main
+  upstream <check|integrate|status>
+                  compare OBAD-CAM's recorded SolidCraft revision with upstream/main, and create
+                  an isolated sync/upstream-<sha> branch without touching main or pushing. See
+                  docs/OBAD-CAM-UPSTREAM-SYNC.md
   symbols BIN --out FILE
                   write the gzip symbol index the macOS app bundle carries for crash reports
                   (docs/crash-reports.md): the stripped app's text symbols, by offset from its
@@ -249,6 +254,7 @@ fn main() -> ExitCode {
         Some("book") => book::run(&root(), !rest.contains(&"--no-build")),
         Some("external-corpus") => external_corpus::run(&root(), &rest),
         Some("licences") => licences::run(&root(), rest.contains(&"--check")),
+        Some("upstream") => upstream::run(&root(), &rest),
         Some("symbols") => symbols::run(&root(), &rest),
         Some("fold-pending") => pending::run(&root()),
         Some("skills") => skills::run(&root()),

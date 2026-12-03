@@ -33,6 +33,11 @@ Current state:
   but **not** for a published OBAD-CAM product or installer.
 - Therefore: **no OBAD-CAM installer is published**, and release payloads must be audited
   before publication.
+- The Windows release gate (`packaging/windows/check-branding.ps1 -Mode Release`) fails on
+  **428 compiled interface icon masters** under `crates/look/icons/design/svg` whose
+  `ATTRIBUTION.md` rows name `LicenseRef-SolidCraft-Brand`. `LICENSE-BRAND` 3a requires
+  written permission before that artwork is used in another program. The development desktop
+  shortcut uses a local, non-distributed payload and does not clear this restriction.
 - A public product repository should eventually remove or replace protected brand files
   rather than rely on a development-fork exception. This is an open item, not a completed
   permission.
