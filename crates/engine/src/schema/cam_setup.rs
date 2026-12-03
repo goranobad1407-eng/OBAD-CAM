@@ -23,6 +23,12 @@ pub enum StockParam {
         #[serde(default = "zero3")]
         allowance: [f64; 3],
     },
+    /// Fit a box to another solid in the same design, with an allowance on each side.
+    FromBody {
+        body: String,
+        #[serde(default = "zero3")]
+        allowance: [f64; 3],
+    },
     /// An explicit block: `center` and full `size` in world millimetres, with the allowance
     /// recorded for recalculation.
     #[serde(rename = "box")]
@@ -38,13 +44,14 @@ fn zero3() -> [f64; 3] {
     [0.0, 0.0, 0.0]
 }
 
-/// A work coordinate system: its world origin, optional label (`G54` by default) and optional
+/// A work coordinate system: its origin (stock top centre by default), label (`G54` by default) and
 /// unit axes (`X`, `Y`, `Z` by default). Supplied axes must be finite, unit length, orthogonal
 /// and right-handed.
 #[derive(Clone, Debug, Deserialize, JsonSchema)]
 #[schemars(deny_unknown_fields)]
 pub struct WcsParam {
-    pub origin: [f64; 3],
+    #[serde(default)]
+    pub origin: Option<[f64; 3]>,
     #[serde(default)]
     pub label: Option<String>,
     #[serde(default)]
@@ -83,6 +90,8 @@ pub struct CamSetupUpdateParams {
     pub setup: u64,
     #[serde(default)]
     pub name: Option<String>,
+    #[serde(default)]
+    pub process: Option<SetupProcess>,
     #[serde(default)]
     pub body: Option<String>,
     #[serde(default)]

@@ -321,6 +321,7 @@ pub struct MenuState {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum RenameWhat {
+    CamSetup(obad_cam_core::SetupId),
     Body(String),
     /// Several bodies renamed with one name, numbered after the first (#12341).
     Bodies(Vec<String>),
@@ -3643,6 +3644,7 @@ pub fn start_rename(app: &mut SolveApp, what: RenameWhat, at: Pos2) {
     let doc = &app.session.doc;
     let text = match &what {
         RenameWhat::Body(b) => b.clone(),
+        RenameWhat::CamSetup(id) => doc.cam.setup(*id).map(|setup| setup.name.clone()).unwrap_or_default(),
         RenameWhat::Bodies(list) => list.first().cloned().unwrap_or_default(),
         RenameWhat::Feature(f) => doc.feature(*f).map(|f| f.name.clone()).unwrap_or_default(),
         RenameWhat::Component(0) => doc.name.clone(),
@@ -3691,6 +3693,7 @@ pub(crate) fn commit_rename(app: &mut SolveApp, r: &Rename) -> Result<(), String
         RenameWhat::View(v) => app.run("view.rename", json!({ "view": v, "name": name })).map(|_| ()),
         RenameWhat::SavedSection(s) => app.run("inspect.section.rename", json!({ "section": s, "name": name })).map(|_| ()),
         RenameWhat::Joint(j) => app.run("joint.edit", json!({ "joint": j, "name": name })).map(|_| ()),
+        RenameWhat::CamSetup(id) => app.run(crate::cam_panel::UPDATE, json!({ "setup": id.0, "name": name })).map(|_| ()),
     };
     // The command's own status line explains a refusal; the caller decides whether to keep the
     // editor open on it.

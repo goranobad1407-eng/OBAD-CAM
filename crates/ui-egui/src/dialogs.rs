@@ -599,6 +599,8 @@ crate::dialog_descriptor::dialog_descriptors! {
             },
             /// Joints and components (`dialogs_assembly`).
             Assembly(crate::dialogs_assembly::Asm),
+            CamSetup(Box<crate::cam_panel::Form>),
+            CamSetupDelete { id: obad_cam_core::SetupId, name: String },
             /// Sheet metal (`dialogs_sheet`).
             Sheet(crate::dialogs_sheet::Sm),
             /// Surface tools and Split Face (`dialogs_surface`).
@@ -3994,6 +3996,8 @@ fn title(k: &Kind) -> &'static str {
         Kind::RenameGroup { .. } => "RENAME GROUP",
         Kind::ConfirmDelete { .. } => "DELETE FEATURE",
         Kind::Assembly(k) => k.title(),
+        Kind::CamSetup(form) => form.title(),
+        Kind::CamSetupDelete { .. } => "cmd.cam.setup.delete",
         Kind::Sheet(k) => k.title(),
         Kind::Surface(k) => k.title(),
         Kind::SaveMesh(_) => "SAVE AS MESH",
@@ -5833,7 +5837,7 @@ pub(crate) fn card_width(d: &Dialog) -> f32 {
 pub(crate) fn action_labels(kind: &Kind) -> (&'static str, &'static str) {
     match kind {
         Kind::Measure { .. } => ("", "ui.close"),
-        Kind::ConfirmDelete { .. } => ("Delete", "Cancel"),
+        Kind::ConfirmDelete { .. } | Kind::CamSetupDelete { .. } => ("Delete", "Cancel"),
         Kind::SaveMesh(k) => (crate::dialogs_save_mesh::button(k), "Cancel"),
         Kind::UrdfExport(_) => ("Export URDF…", "Cancel"),
         Kind::Package(_) => ("package.button", "Cancel"),
@@ -9678,6 +9682,8 @@ fn dialog_commands(app: &SolveApp, d: &Dialog) -> Result<Vec<(String, Value)>, S
         Kind::Rename { feature, name } => ("timeline.rename", json!({"feature": feature, "name": name})),
         Kind::RenameGroup { group, name } => ("timeline.rename_group", json!({"group": group, "name": name})),
         Kind::ConfirmDelete { features, groups, .. } => ("timeline.delete", crate::timeline::delete_params(features, groups)),
+        Kind::CamSetup(form) => (form.command(), crate::cam_panel::params(app, form, d.inputs.first())?),
+        Kind::CamSetupDelete { id, .. } => (crate::cam_panel::DELETE, json!({"setup": id.0})),
         Kind::SketchIntersect { projection_link, construction, .. } => {
             need(0, "geometry or bodies")?;
             let refs = sels(d, 0)

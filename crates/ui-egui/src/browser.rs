@@ -1173,7 +1173,7 @@ fn placement_drag(dragged: &Dragged) -> Option<&PlacementDrag> {
 
 /// A click on a selectable row, as the panel read its modifiers: the row alone, toggled, or the
 /// rows from the anchor (Shift), added with Ctrl.
-fn click_select(app: &mut SolveApp, how: Option<&How>, sel: Option<Sel>) {
+pub(crate) fn click_select(app: &mut SolveApp, how: Option<&How>, sel: Option<Sel>) {
     if let Some(How::Range(ids) | How::RangeAdd(ids)) = how {
         let items: Vec<Sel> = ids.iter().filter_map(|id| app.tree.node_keys.get(id)).filter_map(|key| sel_of_key(key)).collect();
         // Move/Copy (and any open command whose active input takes bodies) gets every body
@@ -1638,6 +1638,10 @@ impl Actions {
 
 /// Existing Browser content without placement, title or collapse chrome.
 pub(crate) fn panel_contents(app: &mut SolveApp, ui: &mut egui::Ui) {
+    if crate::workspace::manufacturing_active(app) {
+        browser_rows(app, ui, !holds_compact_history(app));
+        return;
+    }
     sync_reveals(app);
     fold_other_components(app);
     // The rows above a hovered or selected body are marked from its placement's path: a large
@@ -1839,14 +1843,19 @@ fn browser_rows(app: &mut SolveApp, ui: &mut egui::Ui, shrink_height: bool) {
 }
 
 fn rows_scrolling(app: &mut SolveApp, ui: &mut egui::Ui, acts: &mut Actions, shrink_height: bool) {
-    if crate::drawing_workspace::active(app) {
+    let manufacturing = crate::workspace::manufacturing_active(app);
+    if manufacturing || crate::drawing_workspace::active(app) {
         let top = ui.cursor().top();
         let inset = egui::Margin::symmetric(Tokens::get().space_8 as i8, 0);
         let output = egui::Frame::NONE
             .inner_margin(inset)
             .show(ui, |ui| {
                 present(app, ui, acts, (true, shrink_height), |app, rows, _| {
-                    crate::drawing_workspace::browser::show(app, rows);
+                    if manufacturing {
+                        crate::cam_panel::browser(app, rows);
+                    } else {
+                        crate::drawing_workspace::browser::show(app, rows);
+                    }
                 })
             })
             .inner;

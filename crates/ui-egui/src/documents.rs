@@ -79,6 +79,7 @@ pub struct DocSlot {
 /// waits in the same slot, so showing the tab again picks up exactly where it was left.
 #[derive(Default)]
 struct DocWork {
+    cam_panel: crate::cam_panel::State,
     /// Shared panel content belongs to the design, independently of its current placement.
     bom: Option<crate::bom_panel::BomPanel>,
     params: Option<crate::params_dialog::ParamsDialog>,
@@ -98,6 +99,10 @@ struct DocWork {
 /// cancelled, as without the preference. Without the preference the toolbar tab is still kept
 /// (`remember_toolbar_tab`), once the dialog and tool are gone, so it is a tab they leave behind.
 fn take_work(app: &mut SolveApp, presenting: bool) -> DocWork {
+    if !presenting {
+        crate::cam_panel::close_dialog(app);
+    }
+    let cam_panel = std::mem::take(&mut app.cam_panel);
     let bom = app.bom.take();
     if !presenting && (!app.preferences.keep_work_on_tab_switch || app.applying.is_some()) {
         crate::dialogs::cancel(app);
@@ -106,10 +111,11 @@ fn take_work(app: &mut SolveApp, presenting: bool) -> DocWork {
         app.tool = None;
         crate::drawing_workspace::close_panel(app);
         let tab = app.preferences.remember_toolbar_tab.then(|| (app.ui.tab.clone(), app.ui.ribbon_context.clone(), app.ui.sketch_return_tab.clone()));
-        return DocWork { bom, tab, ..DocWork::default() };
+        return DocWork { bom, cam_panel, tab, ..DocWork::default() };
     }
     DocWork {
         bom,
+        cam_panel,
         params: presenting.then(|| app.params.take()).flatten(),
         design_properties: presenting.then(|| app.design_properties.take()).flatten(),
         dialog: app.dialog.take(),
@@ -125,6 +131,7 @@ fn take_work(app: &mut SolveApp, presenting: bool) -> DocWork {
 /// design's history rolled back for an edit, and only the dialog's Cancel or OK puts it back.
 fn put_work(app: &mut SolveApp, work: DocWork) {
     app.bom = work.bom;
+    app.cam_panel = work.cam_panel;
     app.params = work.params;
     app.design_properties = work.design_properties;
     crate::bom_panel::set_focus_pending(app, true);
@@ -2306,6 +2313,7 @@ fn take_in_active(app: &mut SolveApp, mut session: Session, fresh: bool) -> bool
     crate::design_properties::close_object(app);
     crate::sketch_attachment_ui::clear(app);
     app.session.replace_design(session);
+    crate::cam_panel::reset_document(app);
     forget_sketch_views(app);
     give_up_renames_of_other_designs(app);
     if fresh {

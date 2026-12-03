@@ -83,6 +83,7 @@ pub(crate) use bom::occurrence_bom_type;
 pub(crate) use bom::record_item_numbers;
 pub(crate) use browser::find_kinds;
 pub(crate) use browser::find_text;
+pub use cam_setup::machining_bodies;
 pub(crate) use component::follow_expressed_moves;
 pub(crate) use component::path_ids;
 pub(crate) use component::refuse_filled_virtual;

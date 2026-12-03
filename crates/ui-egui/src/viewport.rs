@@ -7984,6 +7984,14 @@ fn highlight_key_with_projection_and_scene(app: &SolveApp, model_key: u64, proje
     let mut h = std::collections::hash_map::DefaultHasher::new();
     let selected = highlighted_cow(app);
     highlight_geometry_key_with(app, model_key, &selected).hash(&mut h);
+    let manufacturing = crate::workspace::manufacturing_active(app);
+    manufacturing.hash(&mut h);
+    if manufacturing {
+        app.cam_panel.selected(app).hash(&mut h);
+        for setup in &app.session.doc.cam.setups {
+            (app.cam_panel.stock_visible(setup.id), app.cam_panel.wcs_visible(setup.id)).hash(&mut h);
+        }
+    }
     app.viewport.ink_move.as_ref().map(|m| (&m.strokes, m.transform.map(|col| col.map(f64::to_bits)))).hash(&mut h);
     app.cam.half_height().to_bits().hash(&mut h);
     origin_sizes_key(app, &mut h);
@@ -8493,20 +8501,26 @@ fn build_highlight_with_projection(app: &SolveApp, projection: impl FnOnce() -> 
     // stock is reference geometry (never a solid and never a mesh decision), and the work
     // coordinate system's origin and axes are shown so the setup can be checked on the part.
     if crate::workspace::manufacturing_active(app) {
+        let active = app.cam_panel.selected(app);
         for setup in &app.session.doc.cam.setups {
             // A damaged or hand-edited file may hold non-finite values; never hand those to the
             // renderer. The panel still lists the setup and says it is invalid.
             if setup.validate().is_err() {
                 continue;
             }
-            let selected = app.cam_panel.selected == Some(setup.id.0);
+            let selected = active == Some(setup.id);
             let col = c4(if selected { t.sel_edge } else { t.construction_geom });
             let width = if selected { 2.5 } else { 1.5 };
-            let corners = setup.stock.corners();
-            for (a, b) in obad_cam_core::BoxStock::EDGES {
-                if let (Some(a), Some(b)) = (corners.get(a), corners.get(b)) {
-                    reference_line(&mut sc, a.to_f32(), b.to_f32(), col, width, false);
+            if app.cam_panel.stock_visible(setup.id) {
+                let corners = setup.stock.corners();
+                for (a, b) in obad_cam_core::BoxStock::EDGES {
+                    if let (Some(a), Some(b)) = (corners.get(a), corners.get(b)) {
+                        reference_line(&mut sc, a.to_f32(), b.to_f32(), col, width, false);
+                    }
                 }
+            }
+            if !app.cam_panel.wcs_visible(setup.id) {
+                continue;
             }
             let origin = setup.wcs.origin;
             let len = (view_size * 0.6).clamp(5.0, 200.0);

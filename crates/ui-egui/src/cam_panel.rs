@@ -1,360 +1,489 @@
-//! The Manufacturing workspace's native panel: the setup tree, the selected setup's validated
-//! model, work coordinate system and stock, and the create/edit/delete controls.
-//!
-//! The persisted setup lives in the design document (`doc.cam`). Only the fields being typed and
-//! the current selection are transient here; every Apply runs a `cam.setup.*` command, so the
-//! change is a normal document edit, undoes with the design and saves with it.
+//! Manufacturing's Browser rows and Setup form, hosted by the shared Browser and command dialog.
 
-use egui::RichText;
-use obad_cam_core::Setup;
+use std::collections::BTreeSet;
+
+use obad_cam_core::{MachiningProcess, Setup, SetupId};
 use serde_json::{Value, json};
-use solidcraft_theme::Tokens;
+use solidcraft_engine::doc::expr::Kind as ValueKind;
+use solidcraft_engine::{Sel, cmd::machining_bodies};
 
 use crate::SolveApp;
-use crate::dialogs::{combo, field, form_row};
-use crate::ui_kit::Button;
+use crate::dialogs::{Dialog, Kind};
+use crate::selection::{BODIES, SelInput};
+use crate::ui_kit::browser::{Event, Node, NodeMenu, RowOut, Rows, Selectable};
+use crate::ui_kit::{Item, Row, Text, choice_row, dropdown_menu, expr_row, list_picker, row, section, section_heading, text, text_row};
 
-const CMD_CREATE: &str = "cam.setup.create";
-const CMD_UPDATE: &str = "cam.setup.update";
-const CMD_DELETE: &str = "cam.setup.delete";
+pub(crate) const CREATE: &str = "cam.setup.create";
+pub(crate) const UPDATE: &str = "cam.setup.update";
+pub(crate) const DELETE: &str = "cam.setup.delete";
 
-/// Transient panel state. `return_tab` is the Design tab the workspace was entered from.
-#[derive(Clone, Debug, Default)]
+/// View state for one document tab. The setups themselves belong to the document.
+#[derive(Default)]
 pub struct State {
-    pub selected: Option<u64>,
-    pub loaded: Option<u64>,
-    pub loaded_revision: u64,
-    pub form: Form,
-    pub status: Option<(String, bool)>,
-    pub return_tab: Option<String>,
+    selected: Option<SetupId>,
+    hidden_stock: BTreeSet<SetupId>,
+    hidden_wcs: BTreeSet<SetupId>,
+    missing_body_status: Option<String>,
+    pub(crate) return_tab: Option<String>,
 }
 
-/// The editable text of the selected setup. Numbers are kept as typed until Apply validates them.
-#[derive(Clone, Debug, Default)]
+impl State {
+    pub(crate) fn selected(&self, app: &SolveApp) -> Option<SetupId> {
+        let cam = &app.session.doc.cam;
+        self.selected.filter(|id| cam.setup(*id).is_some()).or_else(|| cam.setups.first().map(|setup| setup.id))
+    }
+
+    pub(crate) fn stock_visible(&self, id: SetupId) -> bool {
+        !self.hidden_stock.contains(&id)
+    }
+
+    pub(crate) fn wcs_visible(&self, id: SetupId) -> bool {
+        !self.hidden_wcs.contains(&id)
+    }
+}
+
+pub(crate) fn select(app: &mut SolveApp, id: SetupId) {
+    app.cam_panel.selected = Some(id);
+}
+
+pub(crate) fn clear_missing_body_status(app: &mut SolveApp) {
+    if let Some(message) = app.cam_panel.missing_body_status.take()
+        && app.status.as_ref().is_some_and(|(current, _, error)| *error && *current == message)
+    {
+        app.status = None;
+    }
+}
+
+pub(crate) fn refresh(app: &mut SolveApp) {
+    if app.cam_panel.missing_body_status.is_some() && !machining_bodies(&app.session).is_empty() {
+        clear_missing_body_status(app);
+    }
+}
+
+pub(crate) fn reset_document(app: &mut SolveApp) {
+    clear_missing_body_status(app);
+    app.cam_panel = State { return_tab: app.cam_panel.return_tab.take(), ..State::default() };
+}
+
+pub(crate) fn is_setup_dialog(dialog: &Dialog) -> bool {
+    matches!(dialog.kind, Kind::CamSetup(_) | Kind::CamSetupDelete { .. })
+}
+
+pub(crate) fn close_dialog(app: &mut SolveApp) {
+    if app.dialog.as_ref().is_some_and(is_setup_dialog) {
+        crate::dialogs::cancel(app);
+    }
+    if matches!(app.menu.rename.as_ref().map(|r| &r.what), Some(crate::context_menu::RenameWhat::CamSetup(_))) {
+        app.menu.rename = None;
+    }
+    clear_missing_body_status(app);
+}
+
+pub(crate) fn is_command(id: &str) -> bool {
+    matches!(id, CREATE | UPDATE | DELETE)
+}
+
+pub(crate) fn start(app: &mut SolveApp, id: &str) -> Result<Dialog, String> {
+    let setup = app.cam_panel.selected(app).and_then(|id| app.session.doc.cam.setup(id));
+    if id == DELETE {
+        let setup = setup.ok_or_else(|| tr!(app, "ui.cam_setup.select_setup").to_string())?;
+        return Ok(Dialog::new(Kind::CamSetupDelete { id: setup.id, name: setup.name.clone() }, Vec::new()));
+    }
+    let bodies = machining_bodies(&app.session);
+    if id == CREATE && bodies.is_empty() {
+        let message = tr!(app, "ui.cam_setup.no_bodies").to_string();
+        app.cam_panel.missing_body_status = Some(message.clone());
+        return Err(message);
+    }
+    clear_missing_body_status(app);
+    let (form, picked) = if id == UPDATE {
+        let setup = app.cam_panel.selected(app).and_then(|id| app.session.doc.cam.setup(id));
+        let setup = setup.ok_or_else(|| tr!(app, "ui.cam_setup.select_setup").to_string())?;
+        (Form::edit(setup), setup.body().map(|body| body.name().to_owned()))
+    } else {
+        let chosen = crate::browser::picked_body;
+        let mut selected = app.session.selection.iter().filter_map(chosen).filter(|name| bodies.iter().any(|body| body == name));
+        let first = selected.next();
+        let picked = first.filter(|first| selected.all(|candidate| candidate == *first)).or_else(|| match bodies.as_slice() {
+            [only] => Some(only.as_str()),
+            _ => None,
+        });
+        (Form::new(next_name(app)), picked.map(str::to_owned))
+    };
+    let mut model = SelInput::new("ui.cam_setup.body", BODIES, false).tip("ui.cam_setup.pick_model");
+    if let Some(name) = picked {
+        model.items.push(Sel::Body { name });
+    }
+    Ok(Dialog::new(Kind::CamSetup(Box::new(form)), vec![model]))
+}
+
+fn next_name(app: &SolveApp) -> String {
+    let setups = &app.session.doc.cam.setups;
+    for index in 1..=setups.len() + 1 {
+        let name = tr!(app, "ui.cam_setup.numbered", number = &index.to_string()).to_string();
+        if setups.iter().all(|setup| setup.name != name) {
+            return name;
+        }
+    }
+    tr!(app, "ui.cam_setup.setups").to_string()
+}
+
+#[derive(Clone, Debug)]
 pub struct Form {
-    pub name: String,
-    pub body: String,
-    pub wcs_label: String,
-    pub origin: [String; 3],
-    pub size: [String; 3],
-    pub center: [String; 3],
-    pub allowance: [String; 3],
+    original: Option<Setup>,
+    name: String,
+    process: usize,
+    label: String,
+    top_centre: bool,
+    origin: [String; 3],
+    axes: [[String; 3]; 3],
+    stock_mode: usize,
+    stock_body: String,
+    size: [String; 3],
+    centre: [String; 3],
+    allowance: [String; 3],
+}
+
+fn lengths(mm: [f64; 3]) -> [String; 3] {
+    mm.map(|n| format!("{n} mm"))
 }
 
 impl Form {
-    fn from_setup(setup: &Setup) -> Form {
-        let center = setup.stock.center;
-        let size = setup.stock.size_mm();
-        let allowance = setup.stock.allowance_mm();
-        Form {
+    fn new(name: String) -> Self {
+        Self {
+            original: None,
+            name,
+            process: 0,
+            label: "G54".into(),
+            top_centre: true,
+            origin: lengths([0.0; 3]),
+            axes: [[1.0_f64, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]].map(|axis| axis.map(|n| n.to_string())),
+            stock_mode: 0,
+            stock_body: String::new(),
+            size: std::array::from_fn(|_| String::new()),
+            centre: lengths([0.0; 3]),
+            allowance: lengths([2.0; 3]),
+        }
+    }
+
+    fn edit(setup: &Setup) -> Self {
+        let vector = |v: solidcraft_kernel::api::Vec3| [v.x, v.y, v.z];
+        let wcs = &setup.wcs;
+        Self {
+            original: Some(setup.clone()),
             name: setup.name.clone(),
-            body: setup.bodies.first().map(|body| body.name().to_string()).unwrap_or_default(),
-            wcs_label: setup.wcs.label.clone(),
-            origin: [number(setup.wcs.origin.x), number(setup.wcs.origin.y), number(setup.wcs.origin.z)],
-            size: [number(size[0]), number(size[1]), number(size[2])],
-            center: [number(center.x), number(center.y), number(center.z)],
-            allowance: [number(allowance[0]), number(allowance[1]), number(allowance[2])],
+            process: usize::from(setup.process == MachiningProcess::Turning),
+            label: wcs.label.clone(),
+            top_centre: false,
+            origin: lengths(vector(wcs.origin)),
+            axes: [wcs.x_axis, wcs.y_axis, wcs.z_axis].map(|axis| vector(axis).map(|n| n.to_string())),
+            stock_mode: 1,
+            stock_body: String::new(),
+            size: lengths(setup.stock.size_mm()),
+            centre: lengths(vector(setup.stock.center)),
+            allowance: lengths(setup.stock.allowance_mm()),
         }
+    }
+
+    pub(crate) fn command(&self) -> &'static str {
+        if self.original.is_some() { UPDATE } else { CREATE }
+    }
+
+    pub(crate) fn title(&self) -> &'static str {
+        if self.original.is_some() { "cmd.cam.setup.update" } else { "cmd.cam.setup.create" }
     }
 }
 
-fn number(value: f64) -> String {
-    let rounded = (value * 1000.0).round() / 1000.0 + 0.0;
-    format!("{rounded}")
-}
-
-fn parse_number(value: &str) -> Option<f64> {
-    let value: f64 = value.trim().parse().ok()?;
-    (value.is_finite() && value.abs() <= 1.0e9).then_some(value)
-}
-
-fn parse_triple(values: &[String; 3], what: &str) -> Result<[f64; 3], String> {
-    Ok([
-        parse_number(&values[0]).ok_or_else(|| format!("{what} X must be a finite number"))?,
-        parse_number(&values[1]).ok_or_else(|| format!("{what} Y must be a finite number"))?,
-        parse_number(&values[2]).ok_or_else(|| format!("{what} Z must be a finite number"))?,
-    ])
-}
-
-/// The solid B-rep bodies a setup may reference, by their stable names.
-fn solid_bodies(app: &SolveApp) -> Vec<String> {
-    let state = app.session.model.state();
-    let mut names: Vec<String> =
-        state.bodies.iter().filter(|body| !body.body.is_mesh() && !body.is_surface()).map(|body| body.name.clone()).collect();
-    names.sort();
-    names
-}
-
-fn set_status(app: &mut SolveApp, message: impl Into<String>, error: bool) {
-    app.cam_panel.status = Some((message.into(), error));
-}
-
-/// Run the selected action. Kept out of the drawing closures so no document or UI borrow crosses
-/// a command.
-fn execute(app: &mut SolveApp, action: Action, setups: usize, bodies: &[String]) {
-    match action {
-        Action::New => {
-            let Some(body) = bodies.first() else {
-                set_status(app, tr!(app, "ui.cam_setup.no_bodies"), true);
-                return;
-            };
-            let params = json!({
-                "name": format!("Setup {}", setups + 1),
-                "body": body,
-                "stock": {"kind": "auto", "allowance": [2.0, 2.0, 2.0]},
-            });
-            match app.run(CMD_CREATE, params) {
-                Ok(reply) => {
-                    app.cam_panel.selected = reply.get("setup").and_then(Value::as_u64);
-                    app.cam_panel.loaded = None;
-                    app.cam_panel.loaded_revision = 0;
-                    set_status(app, tr!(app, "ui.cam_setup.created"), false);
-                }
-                Err(error) => set_status(app, error, true),
-            }
-        }
-        Action::Apply => {
-            let Some(id) = app.cam_panel.selected else { return };
-            let form = &app.cam_panel.form;
-            let origin = match parse_triple(&form.origin, "origin") {
-                Ok(value) => value,
-                Err(error) => return set_status(app, error, true),
-            };
-            let center = match parse_triple(&form.center, "stock centre") {
-                Ok(value) => value,
-                Err(error) => return set_status(app, error, true),
-            };
-            let size = match parse_triple(&form.size, "stock size") {
-                Ok(value) => value,
-                Err(error) => return set_status(app, error, true),
-            };
-            let allowance = match parse_triple(&form.allowance, "allowance") {
-                Ok(value) => value,
-                Err(error) => return set_status(app, error, true),
-            };
-            let name = form.name.clone();
-            let body = form.body.clone();
-            let label = form.wcs_label.clone();
-            let params = json!({
-                "setup": id,
-                "name": name,
-                "body": body,
-                "stock": {"kind": "box", "center": center, "size": size, "allowance": allowance},
-                "wcs": {"origin": origin, "label": label},
-            });
-            match app.run(CMD_UPDATE, params) {
-                Ok(_) => {
-                    app.cam_panel.loaded = None;
-                    app.cam_panel.loaded_revision = 0;
-                    set_status(app, tr!(app, "ui.cam_setup.saved"), false);
-                }
-                Err(error) => set_status(app, error, true),
-            }
-        }
-        Action::Auto => {
-            let Some(id) = app.cam_panel.selected else { return };
-            let allowance = match parse_triple(&app.cam_panel.form.allowance, "allowance") {
-                Ok(value) => value,
-                Err(error) => return set_status(app, error, true),
-            };
-            let body = app.cam_panel.form.body.clone();
-            let params = json!({
-                "setup": id,
-                "body": body,
-                "stock": {"kind": "auto", "allowance": allowance},
-            });
-            match app.run(CMD_UPDATE, params) {
-                Ok(_) => {
-                    app.cam_panel.loaded = None;
-                    app.cam_panel.loaded_revision = 0;
-                    set_status(app, tr!(app, "ui.cam_setup.stock_from_body"), false);
-                }
-                Err(error) => set_status(app, error, true),
-            }
-        }
-        Action::Delete => {
-            let Some(id) = app.cam_panel.selected else { return };
-            match app.run(CMD_DELETE, json!({"setup": id})) {
-                Ok(_) => {
-                    app.cam_panel.selected = None;
-                    app.cam_panel.loaded = None;
-                    app.cam_panel.form = Form::default();
-                    set_status(app, tr!(app, "ui.cam_setup.deleted"), false);
-                }
-                Err(error) => set_status(app, error, true),
-            }
-        }
+fn picked_name(model: Option<&SelInput>) -> Option<&str> {
+    match model?.items.first()? {
+        Sel::Body { name } => Some(name),
+        _ => None,
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Action {
-    New,
-    Apply,
-    Auto,
-    Delete,
-}
-
-/// Draw the Manufacturing panel when its workspace owns the ribbon. Called once per frame from
-/// the main UI, after the model view has been drawn.
-pub fn show(app: &mut SolveApp, ctx: &egui::Context) {
-    if !crate::workspace::manufacturing_active(app) {
-        return;
+pub(crate) fn rows(app: &SolveApp, ui: &mut egui::Ui, form: &mut Form, model: Option<&mut SelInput>) -> bool {
+    let bodies = machining_bodies(&app.session);
+    let mut enter = false;
+    section_heading(ui, tr!("ui.cam_setup.setup"));
+    enter |= text_row(ui, "ui.cam_setup.name", &mut form.name, "").0;
+    choice_row(ui, "ui.cam_setup.process", "cam_process", &mut form.process, &["ui.cam_setup.milling", "ui.cam_setup.turning"]);
+    if let Some(model) = model
+        && (bodies.len() > 1 || picked_name(Some(model)).is_none_or(|name| !bodies.iter().any(|body| body == name)))
+    {
+        let mut name = picked_name(Some(model)).unwrap_or_default().to_owned();
+        if choose_body(ui, "ui.cam_setup.body_choice", "cam_model_body", &bodies, &mut name) {
+            model.items = vec![Sel::Body { name }];
+        }
     }
-    let Some(viewport) = app.viewport.rect else {
-        return;
-    };
-    let t = Tokens::get();
-    let vp = crate::agent_chat::tool_space(app, crate::shell::content_rect(app, viewport));
-    if !vp.is_finite() || !vp.is_positive() {
-        return;
+    section_heading(ui, tr!("ui.cam_setup.wcs"));
+    enter |= text_row(ui, "ui.cam_setup.wcs_label", &mut form.label, "").0;
+    let mut origin = usize::from(!form.top_centre);
+    choice_row(ui, "ui.cam_setup.origin", "cam_origin", &mut origin, &["ui.cam_setup.top_centre", "ui.cam_setup.custom_origin"]);
+    form.top_centre = origin == 0;
+    if !form.top_centre {
+        enter |= vector_rows(ui, "ui.cam_setup.origin", &mut form.origin);
     }
-    let placement = crate::shell::editor_space(app, vp);
-    let side = crate::frame::Side::Right;
-    let top = crate::shell::panel_top(app, placement, placement.bottom(), side);
-    let drag_bounds = crate::shell::tool_drag_rect(app, vp);
-    let anchor = egui::pos2(side.anchor_x(placement), top);
-    let frame = crate::ui_kit::Panel::feature_frame(ctx, app.ui.layout, side);
-    let panel = crate::ui_kit::Panel::new(tr!(app, "ui.manufacturing"), egui::Id::unique("cam_setup_panel"), anchor, drag_bounds, side, frame)
-        .width(t.form_card_width + 2.0 * (t.space_24 + t.space_16));
-    let frame = panel.positioned_frame(ctx);
-    let gap = crate::ui_kit::Container::new(ctx, crate::ui_kit::Surface::Feature).gap();
-    let size = egui::vec2(
-        (panel.width.min(drag_bounds.width()) - frame.total_margin().sum().x).max(0.0),
-        (drag_bounds.bottom() - panel.bounded_anchor(ctx).y - gap - frame.total_margin().sum().y).max(0.0),
+    enter |= section(ui, "cam_orientation", tr!("ui.orientation"), false, |ui| {
+        let mut enter = false;
+        for (axis, values) in ["ui.cam_setup.x_axis", "ui.cam_setup.y_axis", "ui.cam_setup.z_axis"].into_iter().zip(&mut form.axes) {
+            enter |= vector_rows(ui, axis, values);
+        }
+        enter
+    })
+    .unwrap_or(false);
+    section_heading(ui, tr!("ui.cam_setup.stock"));
+    choice_row(
+        ui,
+        "ui.cam_setup.stock_mode",
+        "cam_stock_mode",
+        &mut form.stock_mode,
+        &["ui.cam_setup.fit_model", "ui.cam_setup.fixed_box", "ui.cam_setup.stock_button"],
     );
-    let mut action = None;
-    panel.window(ctx).fixed_size(size).show(ctx, |ui| {
-        // Reconcile the selection with undo, redo, deletion and a reopened document.
-        let setups = app.session.doc.cam.setups.clone();
-        if let Some(selected) = app.cam_panel.selected
-            && !setups.iter().any(|setup| setup.id.0 == selected)
-        {
-            app.cam_panel.selected = None;
-            app.cam_panel.loaded = None;
-            app.cam_panel.form = Form::default();
-        }
-        if let Some(selected) = app.cam_panel.selected
-            && (app.cam_panel.loaded != Some(selected) || app.cam_panel.loaded_revision != app.session.revision)
-            && let Some(setup) = setups.iter().find(|setup| setup.id.0 == selected)
-        {
-            app.cam_panel.form = Form::from_setup(setup);
-            app.cam_panel.loaded = Some(selected);
-            app.cam_panel.loaded_revision = app.session.revision;
-        }
+    if form.stock_mode == 1 {
+        enter |= vector_rows(ui, "ui.cam_setup.size", &mut form.size);
+        enter |= vector_rows(ui, "ui.cam_setup.centre", &mut form.centre);
+    } else if form.stock_mode == 2 {
+        choose_body(ui, "ui.cam_setup.stock_body", "cam_stock_body", &bodies, &mut form.stock_body);
+    }
+    enter | vector_rows(ui, "ui.cam_setup.allowance", &mut form.allowance)
+}
 
-        let bodies = solid_bodies(app);
-        egui::ScrollArea::vertical().id_salt("cam_panel_scroll").show(ui, |ui| {
-            ui.label(RichText::new(tr!(app, "ui.cam_setup.setups")).strong());
-            if setups.is_empty() {
-                crate::ui_kit::text(ui, tr!(app, "ui.cam_setup.empty"), crate::ui_kit::Text::Note("cam-empty"));
-            }
-            let mut chosen = app.cam_panel.selected;
-            for setup in &setups {
-                let selected = chosen == Some(setup.id.0);
-                if crate::ui_kit::button(ui, setup.name.as_str(), if selected { Button::SmallSelected } else { Button::Small }).clicked() {
-                    chosen = Some(setup.id.0);
-                    app.cam_panel.loaded = None;
-                }
-                if selected {
-                    ui.indent(("cam_setup_tree", setup.id.0), |ui| {
-                        let body = setup.bodies.first().map(|body| body.name()).unwrap_or_default();
-                        let exists = bodies.iter().any(|name| name == body);
-                        let model = if exists {
-                            tr!(app, "ui.cam_setup.model_exists", body = body)
-                        } else {
-                            tr!(app, "ui.cam_setup.model_missing", body = body)
-                        };
-                        crate::ui_kit::text(ui, &model, crate::ui_kit::Text::Note("cam-model"));
-                        let (_, max) = setup.stock.bounds();
-                        let wcs = format!(
-                            "{}  [{}, {}, {}]",
-                            setup.wcs.label,
-                            number(setup.wcs.origin.x),
-                            number(setup.wcs.origin.y),
-                            number(setup.wcs.origin.z)
-                        );
-                        crate::ui_kit::text(ui, &format!("{}: {wcs}", tr!(app, "ui.cam_setup.wcs")), crate::ui_kit::Text::Note("cam-wcs"));
-                        let [sx, sy, sz] = setup.stock.size_mm();
-                        let stock =
-                            format!("{} x {} x {} mm  ({} {} mm)", number(sx), number(sy), number(sz), tr!(app, "ui.cam_setup.top"), number(max.z));
-                        crate::ui_kit::text(ui, &format!("{}: {stock}", tr!(app, "ui.cam_setup.stock")), crate::ui_kit::Text::Note("cam-stock"));
-                        crate::ui_kit::text(ui, &format!("{} (0)", tr!(app, "ui.cam_setup.operations")), crate::ui_kit::Text::Note("cam-operations"));
-                    });
-                }
-            }
-            app.cam_panel.selected = chosen;
-
-            ui.add_space(t.space_8);
-            if crate::ui_kit::button(ui, tr!(app, "ui.cam_setup.new"), Button::Normal).clicked() {
-                action = Some(Action::New);
-            }
-
-            if let Some(selected) = app.cam_panel.selected
-                && setups.iter().any(|setup| setup.id.0 == selected)
-            {
-                ui.separator();
-                ui.label(RichText::new(tr!(app, "ui.cam_setup.edit")).strong());
-                form_row(ui, tr!(app, "ui.cam_setup.name"), |ui| {
-                    field(ui, &mut app.cam_panel.form.name);
-                });
-                form_row(ui, tr!(app, "ui.cam_setup.body"), |ui| {
-                    if bodies.is_empty() {
-                        crate::ui_kit::text(ui, tr!(app, "ui.cam_setup.no_bodies"), crate::ui_kit::Text::Note("cam-no-bodies"));
-                    } else {
-                        let labels: Vec<&str> = bodies.iter().map(String::as_str).collect();
-                        let mut index = bodies.iter().position(|name| *name == app.cam_panel.form.body).unwrap_or(0);
-                        combo(ui, "cam_setup_body", &labels, &mut index);
-                        app.cam_panel.form.body = bodies.get(index).cloned().unwrap_or_default();
-                    }
-                });
-                form_row(ui, tr!(app, "ui.cam_setup.wcs_label"), |ui| {
-                    field(ui, &mut app.cam_panel.form.wcs_label);
-                });
-                for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    form_row(ui, &format!("{} {label}", tr!(app, "ui.cam_setup.origin")), |ui| {
-                        field(ui, &mut app.cam_panel.form.origin[axis]);
-                    });
-                }
-                for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    form_row(ui, &format!("{} {label}", tr!(app, "ui.cam_setup.centre")), |ui| {
-                        field(ui, &mut app.cam_panel.form.center[axis]);
-                    });
-                }
-                for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    form_row(ui, &format!("{} {label}", tr!(app, "ui.cam_setup.size")), |ui| {
-                        field(ui, &mut app.cam_panel.form.size[axis]);
-                    });
-                }
-                for (axis, label) in ["X", "Y", "Z"].into_iter().enumerate() {
-                    form_row(ui, &format!("{} {label}", tr!(app, "ui.cam_setup.allowance")), |ui| {
-                        field(ui, &mut app.cam_panel.form.allowance[axis]);
-                    });
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if crate::ui_kit::button(ui, tr!(app, "ui.cam_setup.apply"), Button::Normal).clicked() {
-                        action = Some(Action::Apply);
-                    }
-                    if crate::ui_kit::button(ui, tr!(app, "ui.cam_setup.stock_button"), Button::Normal).clicked() {
-                        action = Some(Action::Auto);
-                    }
-                    if crate::ui_kit::button(ui, tr!(app, "ui.cam_setup.delete"), Button::Normal).clicked() {
-                        action = Some(Action::Delete);
-                    }
-                });
-            }
-            if let Some((message, error)) = &app.cam_panel.status {
-                if *error {
-                    ui.colored_label(ui.visuals().error_fg_color, message);
-                } else {
-                    ui.label(message);
+fn choose_body(ui: &mut egui::Ui, label: &str, id: &str, bodies: &[String], name: &mut String) -> bool {
+    let mut picked = None;
+    let current = if name.is_empty() { tr!("ui.cam_setup.choose_body") } else { name.as_str() };
+    row(ui, label, |ui| {
+        dropdown_menu(ui, id, current, |ui| {
+            for body in bodies {
+                if list_picker(ui, body, body, current == body.as_str()).clicked() {
+                    picked = Some(body);
                 }
             }
         });
     });
-    if let Some(action) = action {
-        let setups = app.session.doc.cam.len();
-        let bodies = solid_bodies(app);
-        execute(app, action, setups, &bodies);
+    if let Some(picked) = picked {
+        name.clone_from(picked);
+        return true;
     }
+    false
+}
+
+fn vector_rows(ui: &mut egui::Ui, label: &str, values: &mut [String; 3]) -> bool {
+    let label = solidcraft_ui_text::tr_label(label);
+    let mut enter = false;
+    for (axis, value) in ["X", "Y", "Z"].into_iter().zip(values) {
+        enter |= expr_row(ui, &format!("{label} {axis}"), value);
+    }
+    enter
+}
+
+fn vector(app: &SolveApp, label: &str, values: &[String; 3], kind: ValueKind) -> Result<[f64; 3], String> {
+    let mut result = [0.0; 3];
+    let field = solidcraft_ui_text::tr_label(label);
+    for ((axis, value), result) in ["X", "Y", "Z"].into_iter().zip(values).zip(&mut result) {
+        crate::length_input::no_definition(value, field)?;
+        *result = crate::length_input::eval(&app.session.doc, value, kind)
+            .ok()
+            .filter(|n| n.is_finite())
+            .ok_or_else(|| tr!("ui.cam_setup.invalid_value", field = field, axis = axis).to_string())?;
+    }
+    Ok(result)
+}
+
+pub(crate) fn params(app: &SolveApp, form: &Form, input: Option<&SelInput>) -> Result<Value, String> {
+    let bodies = machining_bodies(&app.session);
+    if bodies.is_empty() {
+        return Err(tr!(app, "ui.cam_setup.no_bodies").to_string());
+    }
+    let body = picked_name(input)
+        .filter(|&name| bodies.iter().any(|candidate| candidate == name))
+        .ok_or_else(|| tr!(app, "ui.cam_setup.pick_model").to_string())?;
+    if let Some(original) = &form.original
+        && app.session.doc.cam.setup(original.id) != Some(original)
+    {
+        return Err(tr!(app, "ui.cam_setup.changed").to_string());
+    }
+    let length = |label, values| vector(app, label, values, ValueKind::Length);
+    let allowance = length("ui.cam_setup.allowance", &form.allowance)?;
+    let stock = match form.stock_mode {
+        1 => json!({
+            "kind": "box", "allowance": allowance,
+            "size": length("ui.cam_setup.size", &form.size)?,
+            "center": length("ui.cam_setup.centre", &form.centre)?
+        }),
+        2 => {
+            if !bodies.contains(&form.stock_body) {
+                return Err(tr!(app, "ui.cam_setup.pick_stock").to_string());
+            }
+            json!({"kind": "from_body", "body": form.stock_body, "allowance": allowance})
+        }
+        _ => json!({"kind": "auto", "allowance": allowance}),
+    };
+    let axis = |label, values| vector(app, label, values, ValueKind::Unitless);
+    let mut wcs = json!({
+        "label": form.label,
+        "x_axis": axis("ui.cam_setup.x_axis", &form.axes[0])?,
+        "y_axis": axis("ui.cam_setup.y_axis", &form.axes[1])?,
+        "z_axis": axis("ui.cam_setup.z_axis", &form.axes[2])?,
+    });
+    if !form.top_centre {
+        wcs["origin"] = json!(length("ui.cam_setup.origin", &form.origin)?);
+    }
+    let mut params = json!({
+        "name": form.name,
+        "process": if form.process == 1 { "turning" } else { "milling" },
+        "stock": stock,
+        "wcs": wcs,
+    });
+    if let Some(original) = &form.original {
+        params["setup"] = json!(original.id.0);
+    }
+    // Keep all the saved references on edits that leave the model pick as it was.
+    if form.original.as_ref().and_then(Setup::body).is_none_or(|reference| reference.name() != body) {
+        params["body"] = json!(body);
+    }
+    Ok(params)
+}
+
+fn node(rows: &mut Rows<'_>, key: &str, row: Row<'_>, menu: NodeMenu<'_>, select: Selectable) -> RowOut {
+    rows.row(Node {
+        id: crate::browser::node_id(key),
+        key,
+        row: Row { handle: Some(key), ..row },
+        menu,
+        select,
+        click_folds: matches!(select, Selectable::No),
+        ..Node::default()
+    })
+}
+
+fn branch(app: &mut SolveApp, rows: &mut Rows<'_>, key: &str, mut row: Row<'_>, default: bool) -> bool {
+    let open = crate::browser::fold_open(app, key, default);
+    row.fold = Some(open);
+    let hit = node(rows, key, row, NodeMenu::None, Selectable::No);
+    if hit.events.iter().any(|event| matches!(event, Event::Fold { .. })) {
+        crate::browser::toggle_fold(app, key, default);
+        return !open;
+    }
+    open
+}
+
+pub(crate) fn browser(app: &mut SolveApp, rows: &mut Rows<'_>) {
+    let doc = app.session.doc.clone();
+    let selected = app.cam_panel.selected(app);
+    if !branch(app, rows, "cam:document", Row { icon: "ws_manufacturing", label: &doc.name, name: true, ..Row::default() }, true)
+        || !branch(app, rows, "cam:setups", Row { depth: 1, icon: "folder", label: "ui.cam_setup.setups", ..Row::default() }, true)
+    {
+        return;
+    }
+    for setup in &doc.cam.setups {
+        setup_row(app, rows, setup, selected == Some(setup.id));
+    }
+}
+
+fn setup_row(app: &mut SolveApp, rows: &mut Rows<'_>, setup: &Setup, selected: bool) {
+    let key = format!("cam:setup:{}", setup.id.0);
+    let open = crate::browser::fold_open(app, &key, true);
+    let menu = || {
+        vec![
+            Item::action(UPDATE, "cmd.cam.setup.update", "edit"),
+            Item::action("ui.rename", "Rename", "rename"),
+            Item::action(DELETE, "cmd.cam.setup.delete", "delete"),
+        ]
+    };
+    let row = Row { depth: 2, fold: Some(open), icon: "ws_manufacturing", label: &setup.name, name: true, selected, ..Row::default() };
+    let hit = node(rows, &key, row, NodeMenu::Items(&menu), Selectable::Yes(0));
+    let name_at = crate::browser::NameAt { row_id: hit.widget, rect: hit.rect, label_rect: hit.label_rect };
+    for event in hit.events {
+        match event {
+            Event::Select { .. } | Event::Click(_) => select(app, setup.id),
+            Event::Open(_) => {
+                select(app, setup.id);
+                app.start(UPDATE);
+            }
+            Event::Action { action, .. } => {
+                select(app, setup.id);
+                if action == "ui.rename" {
+                    crate::browser::start_inline_rename(app, crate::context_menu::RenameWhat::CamSetup(setup.id), name_at);
+                } else {
+                    app.start(&action);
+                }
+            }
+            Event::Fold { .. } => crate::browser::toggle_fold(app, &key, true),
+            _ => {}
+        }
+    }
+    crate::browser::inline_rename(app, rows.ui(), name_at, &setup.name);
+    if open {
+        setup_children(app, rows, setup, &key);
+    }
+}
+
+fn setup_children(app: &mut SolveApp, rows: &mut Rows<'_>, setup: &Setup, key: &str) {
+    if branch(app, rows, &format!("{key}:model"), Row { depth: 3, icon: "body", label: "ui.cam_setup.model", ..Row::default() }, false) {
+        let state = app.session.model.state();
+        for body in &setup.bodies {
+            body_row(app, rows, key, body.name(), state.body(body.name()).is_some());
+        }
+    }
+    let stock = app.cam_panel.stock_visible(setup.id);
+    let wcs = app.cam_panel.wcs_visible(setup.id);
+    if overlay_row(rows, key, "wcs", "origin", "ui.cam_setup.wcs", wcs, &setup.wcs.label) {
+        toggle_hidden(&mut app.cam_panel.hidden_wcs, setup.id);
+    }
+    if overlay_row(rows, key, "stock", "body", "ui.cam_setup.stock", stock, "") {
+        toggle_hidden(&mut app.cam_panel.hidden_stock, setup.id);
+    }
+    let count = setup.operations.len().to_string();
+    node(
+        rows,
+        &format!("{key}:operations"),
+        Row { depth: 3, icon: "folder", label: "ui.cam_setup.operations", count: &count, ..Row::default() },
+        NodeMenu::None,
+        Selectable::No,
+    );
+}
+
+fn toggle_hidden(hidden: &mut BTreeSet<SetupId>, id: SetupId) {
+    if !hidden.remove(&id) {
+        hidden.insert(id);
+    }
+}
+
+fn overlay_row(rows: &mut Rows<'_>, key: &str, suffix: &str, icon: &str, label: &str, visible: bool, secondary: &str) -> bool {
+    let row = Row { depth: 3, icon, label, secondary, eye: Some(visible), dim: !visible, ..Row::default() };
+    node(rows, &format!("{key}:{suffix}"), row, NodeMenu::None, Selectable::No).events.iter().any(|event| matches!(event, Event::Eye { .. }))
+}
+
+fn body_row(app: &mut SolveApp, rows: &mut Rows<'_>, key: &str, name: &str, exists: bool) {
+    let sel = Sel::Body { name: name.into() };
+    let visible = exists && app.body_visible(name);
+    let row = Row {
+        depth: 4,
+        icon: "body",
+        label: name,
+        name: true,
+        eye: exists.then_some(visible),
+        selected: app.session.selection.contains(&sel),
+        dim: !visible,
+        tip: (!exists).then_some("ui.cam_setup.body_missing"),
+        ..Row::default()
+    };
+    let hit = node(rows, &format!("{key}:body:{name}"), row, NodeMenu::None, if exists { Selectable::Yes(1) } else { Selectable::No });
+    for event in hit.events {
+        match event {
+            Event::Eye { .. } => drop(app.run("browser.visibility", json!({"items": [name], "visible": !visible}))),
+            Event::Select { how, .. } => {
+                if let Some(dialog) = app.dialog.as_mut().filter(|dialog| matches!(dialog.kind, Kind::CamSetup(_))) {
+                    dialog.pick(&app.session, sel.clone());
+                } else {
+                    crate::browser::click_select(app, Some(&how), Some(sel.clone()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+pub(crate) fn delete_rows(ui: &mut egui::Ui, name: &str) {
+    text(ui, &tr!("ui.cam_setup.confirm_delete", name = name), Text::Note("cam_delete"));
 }

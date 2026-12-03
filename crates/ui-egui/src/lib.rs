@@ -2215,6 +2215,12 @@ impl SolveApp {
             self.status = None;
         }
         let done = self.command_completed_with_params(id, Some(params), r);
+        if id == cam_panel::CREATE
+            && let Some(id) = done.as_ref().ok().and_then(|reply| reply.get("setup")).and_then(Value::as_u64)
+        {
+            cam_panel::select(self, obad_cam_core::SetupId(id));
+        }
+        cam_panel::refresh(self);
         if done.is_ok()
             && id == "view.navigate"
             && params.get("action").and_then(Value::as_str) == Some("turn_around")
@@ -2717,6 +2723,7 @@ impl SolveApp {
                     self.edit_in_place.active = None;
                     render_workspace::reset_document(self);
                     drawing_workspace::reset_document(self);
+                    cam_panel::reset_document(self);
                     dim_view::cancel();
                     self.bom = None;
                     design_properties::close_object(self);
@@ -3685,6 +3692,22 @@ impl SolveApp {
 
     /// The rest of [`SolveApp::start`], once any sketch `id` ends is finished.
     pub(crate) fn start_interactive(&mut self, id: &str, finished_sketch: Option<u64>) {
+        if cam_panel::is_command(id) {
+            match cam_panel::start(self, id) {
+                Ok(d) => {
+                    if d.wants_picks() && self.session.has_selection() {
+                        let _ = self.session.execute("select.clear", &json!({}));
+                    }
+                    self.view_windows.start_tool_panel(self.docs.current_tab());
+                    self.dialog = Some(d);
+                }
+                Err(error) => {
+                    self.set_localized_status(error, true);
+                    self.restore_command_tab();
+                }
+            }
+            return;
+        }
         if let Some(spec) = solidcraft_engine::find_command(id)
             && self.interactive(id)
             && id != "sketch.create"
@@ -3916,6 +3939,7 @@ impl SolveApp {
     /// Does starting `id` open a tool or a dialog?
     pub(crate) fn interactive(&self, id: &str) -> bool {
         matches!(id, "form.prototype.create" | "form.pipe" | "form.surface")
+            || cam_panel::is_command(id)
             || tools::Tool::for_command(id).is_some()
             || dialogs::Dialog::for_command(self, id).is_some()
     }
@@ -5797,7 +5821,7 @@ impl SolveApp {
         // Refresh persistent chrome before the host's early confirmation pair.
         self.viewport.host_windows = ui_kit::Container::host_window_regions(ui.ctx());
         viewport::refresh_layout(self, ui.ctx());
-        cam_panel::show(self, ui.ctx());
+        cam_panel::refresh(self);
         // Before the dialog: a click on the view's OK or Cancel is for this frame's dialog.
         if self.view_windows.child_tool_owner(self.docs.current_tab()).is_none() {
             view_confirm::show(self, ui.ctx());

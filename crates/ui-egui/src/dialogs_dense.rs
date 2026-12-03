@@ -41,6 +41,8 @@ pub(super) fn command(kind: &Kind) -> Option<&'static str> {
         Kind::Rename { .. } => Some("timeline.rename"),
         Kind::RenameGroup { .. } => Some("timeline.rename_group"),
         Kind::ConfirmDelete { .. } => Some("timeline.delete"),
+        Kind::CamSetup(form) => Some(form.command()),
+        Kind::CamSetupDelete { .. } => Some(crate::cam_panel::DELETE),
         Kind::Extrude { .. } => Some("solid.extrude"),
         Kind::Fillet { chamfer, .. } => Some(if *chamfer { "solid.chamfer" } else { "solid.fillet" }),
         Kind::Hole { .. } => Some("solid.hole"),
@@ -1891,6 +1893,8 @@ fn additional_rows(app: &mut SolveApp, d: &mut Dialog, ui: &mut egui::Ui) -> boo
         Kind::FramePlate(k) => enter |= crate::dialogs_frame_plate::rows(app, ui, k),
         Kind::CapturePosition(k) => enter |= crate::dialogs_capture::rows(app, ui, k),
         Kind::Assembly(k) => enter |= crate::dialogs_assembly::rows(app, ui, k, &mut d.inputs, &mut d.active),
+        Kind::CamSetup(form) => enter |= crate::cam_panel::rows(app, ui, form, d.inputs.first_mut()),
+        Kind::CamSetupDelete { name, .. } => crate::cam_panel::delete_rows(ui, name),
         Kind::Measure { result, show, dual_units, spacing, labels, .. } => {
             let drawn = labels.hovered_axis;
             measure_rows(app, ui, result.as_ref(), show, dual_units, spacing, &mut labels.hovered_axis);

@@ -58,7 +58,7 @@ pub fn tab_label(tab: &str) -> &str {
         "DRAWING ANNOTATE" => "Annotate",
         "DRAWING PARTS" => "Parts & Tables",
         "DRAWING REVIEW" => "Review",
-        "CAM SETUP" => "Setup",
+        "CAM SETUP" => "ui.cam_setup.setup",
         _ => tab.strip_prefix("RENDER ").unwrap_or(tab),
     }
 }
@@ -66,6 +66,7 @@ pub fn tab_label(tab: &str) -> &str {
 /// Workspace switching has one lifecycle for menus and automation.
 pub fn enter(app: &mut crate::SolveApp, workspace: &str) -> Result<(), String> {
     if workspace.starts_with("plugin:") {
+        crate::cam_panel::close_dialog(app);
         return crate::plugin_workspaces::enter(app, workspace);
     }
     if !matches!(workspace, "design" | "render" | "drawing" | "manufacturing") {
@@ -96,6 +97,7 @@ pub fn enter(app: &mut crate::SolveApp, workspace: &str) -> Result<(), String> {
         return Ok(());
     }
     if manufacturing_active(app) {
+        crate::cam_panel::close_dialog(app);
         let restore = app.cam_panel.return_tab.take().filter(|tab| !manufacturing_tab(tab));
         app.ui.tab = restore.unwrap_or_else(|| "MODEL".into());
         app.ui.ribbon_context = None;
@@ -961,7 +963,7 @@ pub const SECTIONS: &[Section] = &[
     Section { tab: "MANAGE", panel: "RULES", promoted: 3, ids: &["sheet.manage_rules", "plastic.manage_rules", "plastic.assign_rule"] },
     // Manufacturing's first ribbon: only the implemented setup workflow. Later milling, tooling,
     // simulation and NC categories join this tab when each has a working command.
-    Section { tab: "CAM SETUP", panel: "SETUP", promoted: 4, ids: &["cam.setup.create", "cam.setup.list", "cam.setup.update", "cam.setup.delete"] },
+    Section { tab: "CAM SETUP", panel: "SETUP", promoted: 3, ids: &["cam.setup.create", "cam.setup.update", "cam.setup.delete"] },
     Section {
         tab: "MANAGE",
         panel: "DESIGN",

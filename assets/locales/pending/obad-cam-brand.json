@@ -3,8 +3,28 @@
     "About OBAD-CAM": "About OBAD-CAM",
     "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0."
   },
+  "ar": {
+    "About OBAD-CAM": "حول OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "تصميم وتصنيع بارامتري مفتوح المصدر بلغة Rust، مبني على نواة SolidCraft للتصميم. مرخص بموجب MIT أو Apache-2.0."
+  },
+  "he": {
+    "About OBAD-CAM": "אודות OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "תיב״ם פרמטרי בקוד פתוח ב־Rust, המבוסס על ליבת התכנון של SolidCraft. ברישיון MIT או Apache-2.0."
+  },
   "hr": {
     "About OBAD-CAM": "O programu OBAD-CAM",
     "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "Otvoreni parametarski CAD/CAM u Rustu, izgrađen na SolidCraft CAD jezgri. Licenca MIT ili Apache-2.0."
+  },
+  "ja": {
+    "About OBAD-CAM": "OBAD-CAM について",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "SolidCraft CAD カーネルを使った、Rust 製のオープンソースのパラメトリック CAD/CAM。MIT または Apache-2.0 ライセンス。"
+  },
+  "vi": {
+    "About OBAD-CAM": "Giới thiệu OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "CAD/CAM tham số mã nguồn mở viết bằng Rust, dựa trên nhân CAD SolidCraft. Cấp phép theo MIT hoặc Apache-2.0."
+  },
+  "zh": {
+    "About OBAD-CAM": "关于 OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "使用 Rust 编写的开源参数化 CAD/CAM，基于 SolidCraft CAD 内核。采用 MIT 或 Apache-2.0 许可证。"
   }
 }

@@ -390,6 +390,7 @@ impl Product {
                     })
                     .collect()
             }
+            Self::Browser if crate::workspace::manufacturing_active(app) => Vec::new(),
             Self::Browser => {
                 presentation.status = Some(crate::browser_search::body_count(app));
                 let search = RuntimeAction {

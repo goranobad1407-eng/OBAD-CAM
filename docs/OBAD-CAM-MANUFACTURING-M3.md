@@ -18,6 +18,25 @@ The Manufacturing workspace is the fourth workspace over the same design documen
 camera, viewport, selection, ribbon and renderer. Switching does not open a window, copy the model or
 start a second rendering engine.
 
+## Manufacturing workspace
+
+The shared Browser shows the active document, its Setups folder and each setup's Model,
+Work coordinate system, Stock and Operations. Select a setup to highlight its stock and WCS in the
+viewport. Use the eye controls to show or hide either overlay. Expand Model to select or hide a
+referenced CAD body. Double-click a setup to edit it. Its context menu also offers Rename and
+Delete Setup.
+
+New Setup and Edit Setup open the native command dialog. With one available solid, New Setup
+selects it automatically. For other designs, pick a solid in the viewport or use the model list in
+the dialog. OK commits through the command registry. Cancel, Escape, the close button and workspace
+or document changes discard the draft. Setup edits, including deletion, can be undone.
+
+Stock can fit the model, fit another solid, or use explicit box dimensions and a centre. Fitting
+saves the resulting box and its allowances. A saved box is independent of later edits to its
+source body. The WCS can use the stock's top centre or a custom origin, and its three axes can be
+entered explicitly. Length fields use the design's units and accept explicit units. Turning can
+be recorded as the process of a setup. The only stock geometry in this milestone is a box.
+
 ## Conventions and mathematics
 
 - Model space is right-handed, Z up, in millimetres. Stock dimensions are full extents, not half
@@ -28,7 +47,7 @@ start a second rendering engine.
 - Automatic stock bounds come from the kernel's exact body outline bounds
   (`ModelBody::outline_bounds`), never from a display mesh or tessellation.
 - The default frame is `G54` at the stock's top centre (centre X/Y, maximum Z), with the world axes.
-  A user can edit the origin and label; commands also accept explicit axes.
+  The dialog and commands accept explicit origins, labels and axes.
 - Box corners are generated in binary order (bit 0 X, bit 1 Y, bit 2 Z) and the twelve edges are
   fixed pairs of those corners.
 
