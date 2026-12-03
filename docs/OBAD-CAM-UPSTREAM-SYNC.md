@@ -26,6 +26,17 @@ git merge-base --is-ancestor <old-upstream-sha> main
 `origin` must never point at `tangency-labs/solidcraft`. OBAD-CAM branches are pushed only
 to `origin`.
 
+In this clone the `upstream` **push** URL is deliberately set to `no_push`, so an accidental
+`git push upstream` fails before reaching SolidCraft. Fetching still works. If a maintainer
+explicitly wants to contribute a change upstream, restore the push URL for that operation
+only:
+
+```powershell
+git remote set-url --push upstream https://github.com/tangency-labs/solidcraft.git
+# ... open a pull request through the normal contributor process ...
+git remote set-url --push upstream no_push
+```
+
 ## Source updates are not application updates
 
 | Mechanism | What changes | How it is delivered |
