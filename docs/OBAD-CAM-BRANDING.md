@@ -99,6 +99,15 @@ local test install, not a release.
 Replacing those 428 compiled icon masters, or obtaining written permission from the SolidCraft
 maintainers, is the remaining hard branding blocker for Windows distribution.
 
+## Asset classes for the Windows target
+
+| Class | Examples | State |
+|---|---|---|
+| Original upstream assets retained in Git history | `assets/icons/app/**`, `assets/branding/solidcraft-*`, screenshots, `docs/design/**` | Present for upstream compatibility; not used by the branded window or the new executable icon |
+| Development-only assets | docs screenshots, mockups, upstream icon exports | Not copied into the Windows payload |
+| Compiled into the application | OBAD-CAM app mark (new, MIT/Apache); 428 SolidCraft brand-licensed SVG interface masters | The app mark is cleared; the 428 icons block release under `LICENSE-BRAND` 3a |
+| Included in the development Windows payload | `OBAD-CAM.exe`, `LICENSE-MIT`, `LICENSE-APACHE`, `NOTICE`, `THIRD-PARTY-LICENSES.txt`, `ATTRIBUTION.md`, `LICENSE-BRAND` | Local test install only; Release gate fails until the compiled icon row is resolved |
+
 ## Remaining work
 
 1. Replace or remove every protected asset row above and re-run the asset audit.
