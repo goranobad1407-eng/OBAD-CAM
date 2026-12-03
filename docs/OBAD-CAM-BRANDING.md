@@ -75,6 +75,30 @@ workflows that push or deploy (generated files, Pages, Snap, PyPI) need reposito
 and/or Pages configuration that this fork does not have; do not enable them before the
 branding work is complete.
 
+## Windows development deployment and release gate
+
+`packaging/windows/deploy-obad-cam.ps1` creates a local development payload under
+`%LOCALAPPDATA%\Programs\OBAD-CAM`:
+
+- copies the built app to `OBAD-CAM.exe` (the internal Cargo binary stays `solidcraft.exe`);
+- converts a Debug build to the Windows GUI subsystem with the MSVC `editbin` tool, so the
+  shortcut never opens a console window;
+- copies the required licences and notices next to the executable;
+- runs `packaging/windows/check-branding.ps1 -Mode Development`;
+- resolves the desktop through `[Environment]::GetFolderPath('Desktop')` and creates exactly
+  one `OBAD-CAM.lnk` with the install folder as its working directory.
+
+`packaging/windows/check-branding.ps1 -Mode Release` is the shipping gate. It checks the
+actual payload's executable name, PE version metadata, GUI subsystem, embedded icon,
+SolidCraft release/update URLs, protected asset filenames and required notices. It also audits
+the compiled icon set: **428 SVG masters under `crates/look/icons/design/svg` are compiled into
+the application and are SolidCraft Brand Material under `LICENSE-BRAND` 3a**. The release gate
+therefore **fails today** and no installer may be published. The development deployment is a
+local test install, not a release.
+
+Replacing those 428 compiled icon masters, or obtaining written permission from the SolidCraft
+maintainers, is the remaining hard branding blocker for Windows distribution.
+
 ## Remaining work
 
 1. Replace or remove every protected asset row above and re-run the asset audit.

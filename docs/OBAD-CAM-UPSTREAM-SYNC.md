@@ -63,6 +63,61 @@ See `docs/book/src/guide/updates.md` for the user-facing update behaviour.
 7. **Integrate.** Merge the verified sync branch into `main` with a merge commit. Push
    `main` and the sync branch to `origin`; never to `upstream`.
 
+## Recorded revision and automated commands
+
+`docs/OBAD-CAM-UPSTREAM.json` records the SolidCraft commit currently integrated into
+OBAD-CAM, its upstream version and when it was recorded. It is the comparison point for the
+check command and is updated on the sync branch, not on `main` until that branch is merged.
+
+```powershell
+# Read-only detection: fetches upstream/main (no tags), never edits the tree or main.
+cargo xtask upstream check
+cargo xtask upstream check --json     # machine-readable, used by the scheduled workflow
+
+# Isolated integration: requires clean main, creates sync/upstream-<sha>, merges, records the
+# new revision on that branch, then runs targeted checks. It never merges main and never pushes.
+cargo xtask upstream integrate
+cargo xtask upstream integrate --branch sync/upstream-20261204 --jobs 4
+cargo xtask upstream integrate --no-verify   # only after a justified manual check
+
+# What does the record say, and what branch is checked out?
+cargo xtask upstream status
+```
+
+`check` prints new commit subjects, a short diffstat, the latest upstream release tag and the
+files that touch OBAD-CAM boundaries (brand constants, Windows packaging, updater, visible
+identity, localization, icon artwork). It does not interpret upstream release tags as OBAD-CAM
+releases.
+
+`integrate` is intentionally non-destructive:
+
+- it refuses a dirty tree or any branch other than `main`;
+- it creates the sync branch before merging;
+- on conflicts it stops, leaves the merge on the sync branch for a person to resolve, and
+  leaves `main` untouched (it does not auto-abort and lose conflict context);
+- it records the upstream SHA in `docs/OBAD-CAM-UPSTREAM.json` with a follow-up commit on the
+  sync branch;
+- it runs `cargo check -p solidcraft`, the theme tests, the app-icon tests and
+  `cargo xtask lists`; a failure stops the process and leaves `main` unchanged;
+- it prints the explicit merge command for `main` and never runs it, never pushes, and never
+  publishes.
+
+## Scheduled detection workflow
+
+`.github/workflows/obad-upstream-check.yml` runs once a day and on manual dispatch. It:
+
+- has only `contents: read` and `issues: write`;
+- builds and runs **only** the small `xtask` package, not the workspace;
+- runs `cargo xtask upstream check --json` (check-only);
+- writes the result to the job summary;
+- creates or updates one tracking issue, keyed by the upstream SHA, so the same revision does
+  not generate duplicate issue updates;
+- never merges, never pushes to `main`, never runs the inherited release workflow and never
+  publishes anything.
+
+Integration is always a person running `cargo xtask upstream integrate` and reviewing the
+result. Release detection and binary distribution remain separate.
+
 ## Conflict hotspots and intended policy
 
 | Area | Files | Policy |

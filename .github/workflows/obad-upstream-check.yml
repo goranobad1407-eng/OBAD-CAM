@@ -1,0 +1,102 @@
+# OBAD-CAM upstream detection only.
+#
+# This workflow NEVER integrates, merges, pushes to main, publishes a release or runs the
+# inherited release workflow. It fetches SolidCraft and runs `cargo xtask upstream check`, which
+# builds only the small xtask package (not the workspace), then updates one tracking issue when
+# the upstream commit changes. Integration stays a deliberate local operation:
+# `cargo xtask upstream integrate` (docs/OBAD-CAM-UPSTREAM-SYNC.md).
+name: OBAD-CAM upstream check
+
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: obad-upstream-check
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Detect new SolidCraft commits
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out OBAD-CAM
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.99.1
+
+      - name: Add the upstream remote
+        run: |
+          git remote add upstream https://github.com/tangency-labs/solidcraft.git 2>/dev/null ||
+            git remote set-url upstream https://github.com/tangency-labs/solidcraft.git
+
+      - name: Run the check-only command
+        id: check
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo run --locked -p xtask -- upstream check --json | tee upstream-check.json
+          echo "commits=$(jq -r '.new_commits' upstream-check.json)" >> "$GITHUB_OUTPUT"
+          echo "sha=$(jq -r '.upstream_commit' upstream-check.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "### OBAD-CAM upstream check"
+            echo ""
+            echo "- upstream: \`$(jq -r '.upstream_commit[0:12]' upstream-check.json)\`"
+            echo "- recorded: \`$(jq -r '.integrated_commit[0:12]' upstream-check.json)\` (SolidCraft $(jq -r '.integrated_version' upstream-check.json))"
+            echo "- new commits: **$(jq -r '.new_commits' upstream-check.json)**"
+            echo "- files changed: $(jq -r '.files_changed' upstream-check.json) (+$(jq -r '.additions' upstream-check.json)/-$(jq -r '.deletions' upstream-check.json))"
+            echo "- latest tag: $(jq -r '.latest_tag // "none"' upstream-check.json)"
+            echo ""
+            echo "Hotspots:"
+            jq -r '.boundary_changes[]? | "- `\(.file)` — \(.reason)"' upstream-check.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Report new commits in one tracking issue
+        if: steps.check.outputs.commits != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha="$(jq -r '.upstream_commit' upstream-check.json)"
+          marker="<!-- obad-upstream:${sha} -->"
+          body="$(mktemp)"
+          {
+            echo "$marker"
+            echo "Upstream SolidCraft \`${sha:0:12}\` has $(jq -r '.new_commits' upstream-check.json) commit(s) after the recorded revision \`$(jq -r '.integrated_commit[0:12]' upstream-check.json)\`."
+            echo ""
+            echo "Latest upstream tag: \`$(jq -r '.latest_tag // "none"' upstream-check.json)\`."
+            echo ""
+            echo "### Commits"
+            jq -r '.commits[:20][] | "- `\(.sha[0:12])` \(.subject)"' upstream-check.json
+            jq -r 'if .commits|length > 20 then "…and \(.commits|length - 20) more" else empty end' upstream-check.json
+            echo ""
+            echo "### OBAD-CAM customization hotspots"
+            jq -r '.boundary_changes[]? | "- `\(.file)` [\(.status)] — \(.reason)"' upstream-check.json
+            echo ""
+            echo "This is detection only. Nothing was merged or published. A person must run \`cargo xtask upstream integrate\`, resolve conflicts, run the targeted checks and merge the sync branch into \`main\`."
+            echo ""
+            echo "See \`docs/OBAD-CAM-UPSTREAM-SYNC.md\`."
+          } > "$body"
+          number="$(gh issue list --state open --search 'OBAD-CAM upstream update in:title' --json number --jq '.[0].number // empty')"
+          if [ -n "$number" ]; then
+            current="$(gh issue view "$number" --json body --jq '.body')"
+            if [[ "$current" == *"$marker"* ]]; then
+              echo "Upstream $sha was already reported in issue #$number; no duplicate update."
+            else
+              gh issue edit "$number" --title "OBAD-CAM upstream update: $(jq -r '.new_commits' upstream-check.json) new SolidCraft commit(s)" --body-file "$body"
+              echo "Updated tracking issue #$number."
+            fi
+          else
+            gh issue create --title "OBAD-CAM upstream update: $(jq -r '.new_commits' upstream-check.json) new SolidCraft commit(s)" --body-file "$body"
+          fi
