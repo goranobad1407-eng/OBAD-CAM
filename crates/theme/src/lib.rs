@@ -8,6 +8,7 @@
 use std::cell::Cell;
 
 mod accent;
+pub mod brand;
 mod palettes;
 
 pub use accent::{AccentRecipe, Reach, describe as describe_accent, keep_off_error, max_chroma, oklch, solve as solve_accent, to_oklch};

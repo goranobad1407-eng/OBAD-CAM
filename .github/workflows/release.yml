@@ -29,12 +29,11 @@
 #   gh workflow run release.yml --ref <branch> -f draft=false [-f signpath_signing_policy=test-signing]
 name: Release
 
+# OBAD-CAM: automatic releases are disabled in the fork. The inherited nightly schedule and
+# the `release` branch push built and published SolidCraft-identified packages, which must not
+# be distributed as OBAD-CAM. Re-enable only after the branding audit, an OBAD-CAM release
+# workflow and release signing are complete (docs/OBAD-CAM-BRANDING.md).
 on:
-  schedule:
-    - cron: '0 0 * * *'
-      timezone: America/New_York
-  push:
-    branches: [release]
   workflow_dispatch:
     inputs:
       draft:

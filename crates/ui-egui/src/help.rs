@@ -157,7 +157,7 @@ pub fn show(app: &mut SolveApp, ctx: &egui::Context, anchor: egui::Pos2) {
         let mut items = Vec::new();
         for (id, label, icon) in [
             ("docs", "Documentation", "library"),
-            ("about", "About SolidCraft", "help"),
+            ("about", solidcraft_theme::brand::ABOUT_TITLE, "help"),
             ("updates", tr!("update.check_for_updates"), "update"),
             ("shortcuts", "Keyboard Shortcuts", "list"),
             ("messages", "Messages…", "list"),
@@ -206,16 +206,11 @@ fn about(app: &mut SolveApp, ctx: &egui::Context) {
     if !app.help.about {
         return;
     }
-    let (closed, action) = ui_kit::Window::new(egui::Id::unique("sc_about"), "help", solidcraft_ui_text::tr_label("About SolidCraft"))
-        .cards(2.0)
-        .actions("", "ui.close", None)
-        .show(ctx, true, |ui| {
+    let about_title = solidcraft_ui_text::tr_label(solidcraft_theme::brand::ABOUT_TITLE);
+    let (closed, action) =
+        ui_kit::Window::new(egui::Id::unique("sc_about"), "help", about_title).cards(2.0).actions("", "ui.close", None).show(ctx, true, |ui| {
             ui_kit::text(ui, &tr!("help.build", version = VERSION, commit = COMMIT, date = BUILD_DATE), ui_kit::Text::Report("version", false));
-            ui_kit::text(
-                ui,
-                solidcraft_ui_text::tr_label("Open-source parametric 3D CAD in Rust. Licensed MIT OR Apache-2.0."),
-                ui_kit::Text::Note("description"),
-            );
+            ui_kit::text(ui, solidcraft_ui_text::tr_label(solidcraft_theme::brand::ABOUT_DESCRIPTION), ui_kit::Text::Note("description"));
             crate::policy::note(app, ui, "about:managed");
             ui.horizontal(|ui| {
                 for link in crate::links::LINKS {

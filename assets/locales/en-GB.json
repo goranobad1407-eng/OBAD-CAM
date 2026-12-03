@@ -474,7 +474,7 @@
   "ui.view_centre": "View centre",
   "ui.workspace_layout": "Workspace layout",
   "ui.zoom_to_cursor_tip": "The wheel zooms towards the point under the cursor (off: towards the view's centre)",
-  "update.prefs_flatpak": "Flatpak updates this copy ({version}): run {command} or use your software centre. SolidCraft doesn't check.",
+  "update.prefs_flatpak": "Flatpak updates this copy ({version}): run {command} or use your software centre. OBAD-CAM doesn't check.",
   "view.scale_bar_at_centre": "{length} at the view's centre",
   "view.scale_bar_help": "A bar in the view's bottom left corner and the length it stands for, a round number in the design's units. It changes as you zoom. In a perspective view, nearer things look larger, so the bar gives the scale at the centre of the view.",
   "workshop.licence": "Licence"

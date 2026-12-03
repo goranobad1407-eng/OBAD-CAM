@@ -1,0 +1,10 @@
+{
+  "en": {
+    "About OBAD-CAM": "About OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0."
+  },
+  "hr": {
+    "About OBAD-CAM": "O programu OBAD-CAM",
+    "Open-source parametric CAD/CAM in Rust, built on the SolidCraft CAD kernel. Licensed MIT OR Apache-2.0.": "Otvoreni parametarski CAD/CAM u Rustu, izgrađen na SolidCraft CAD jezgri. Licenca MIT ili Apache-2.0."
+  }
+}
