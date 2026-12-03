@@ -1,5 +1,10 @@
 # Updates and privacy
 
+> **OBAD-CAM:** this guide describes the inherited update mechanism. OBAD-CAM checks only
+> `goranobad1407-eng/OBAD-CAM` and rejects SolidCraft release URLs, so it cannot be replaced by
+> an upstream binary. No OBAD-CAM release exists yet, so the check stays silent. Self-update
+> remains gated on the branding audit in `docs/OBAD-CAM-BRANDING.md`.
+
 SolidCraft tells you when a newer release is out. It never updates itself without asking, and
 the check sends nothing about you or your designs.
 

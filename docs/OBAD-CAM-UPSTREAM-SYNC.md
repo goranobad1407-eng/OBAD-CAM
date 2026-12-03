@@ -1,0 +1,119 @@
+# OBAD-CAM upstream synchronization
+
+OBAD-CAM is a native GitHub fork of
+[`tangency-labs/solidcraft`](https://github.com/tangency-labs/solidcraft). The fork
+relationship is what lets Git merge future SolidCraft history without rebuilding it.
+
+## Foundation
+
+| Item | Value |
+|---|---|
+| Fork | `goranobad1407-eng/OBAD-CAM` (`isFork: true`, parent `tangency-labs/solidcraft`) |
+| Upstream revision at fork time | `ba0189f952e1c9165557c3a3623f53a75763655c` (2026-12-03 05:28:26 +0000) |
+| Product branch | `main` |
+| Feature branches | `obad/*` (for example `obad/branding-foundation`) |
+| Remotes | `origin` = fork, `upstream` = SolidCraft |
+
+Verify the relationship and remotes before every sync:
+
+```powershell
+gh repo view goranobad1407-eng/OBAD-CAM --json isFork,parent,defaultBranchRef
+git remote -v
+git rev-parse upstream/main
+git merge-base --is-ancestor <old-upstream-sha> main
+```
+
+`origin` must never point at `tangency-labs/solidcraft`. OBAD-CAM branches are pushed only
+to `origin`.
+
+## Source updates are not application updates
+
+| Mechanism | What changes | How it is delivered |
+|---|---|---|
+| **Upstream source update** | Rust source, kernel, commands, docs merged from `tangency-labs/solidcraft` | Git merge into OBAD-CAM, then an OBAD-CAM build |
+| **OBAD-CAM application update** | An installed OBAD-CAM binary | OBAD-CAM's own GitHub releases, checked by the app's updater |
+
+Merging SolidCraft source does **not** install a SolidCraft binary, and installing an
+OBAD-CAM release does **not** merge upstream history. The two processes are independent.
+See `docs/book/src/guide/updates.md` for the user-facing update behaviour.
+
+## Branch model
+
+- `main` is the OBAD-CAM product branch. It always builds and carries the branding and
+  manufacturing work that has passed verification.
+- Every change starts on a topic branch named `obad/<topic>`.
+- A sync starts on `sync/upstream-YYYYMMDD`, never directly on `main`.
+- Tags are OBAD-CAM release tags. Do not reuse SolidCraft tags for OBAD-CAM releases.
+
+## Safe update procedure
+
+1. **Fetch.** `git fetch upstream --prune --no-tags` and record the new `upstream/main` SHA.
+2. **Inspect.** List new commits (`git log --oneline main..upstream/main`) and read release
+   notes, `docs/compatibility.md`, `docs/formats/`, and changes to files OBAD-CAM owns
+   (branding, updater, Windows packaging, manufacturing crates).
+3. **Branch.** `git switch -c sync/upstream-YYYYMMDD main`.
+4. **Merge.** `git merge --no-ff upstream/main`. Never use `git reset --hard`, force-push,
+   or rewrite published history to make a merge disappear.
+5. **Resolve.** Keep OBAD-CAM branding and manufacturing changes. Prefer adapting to a
+   new upstream extension point over permanently patching upstream internals.
+6. **Test.** Run the narrowest useful set first:
+   `cargo check --locked -p solidcraft`, the changed crates' tests, and
+   `cargo xtask ci` when the change touches shared code. Run OBAD-CAM's identity checks
+   (below) whenever branding or packaging files conflict.
+7. **Integrate.** Merge the verified sync branch into `main` with a merge commit. Push
+   `main` and the sync branch to `origin`; never to `upstream`.
+
+## Conflict hotspots and intended policy
+
+| Area | Files | Policy |
+|---|---|---|
+| Brand constants | `crates/theme/src/brand.rs` | Single OBAD-CAM source of truth; re-apply on top of upstream |
+| UI call sites | `apps/solidcraft/src/main.rs`, `crates/ui-egui/src/{documents,help,starting,toolbar,titlebar,view_windows}.rs` | Use `solidcraft_theme::brand::*`; follow upstream refactors |
+| Artwork | `crates/viewport/src/app_icon.rs`, `crates/look/src/glyphs.rs`, `assets/branding/obad-cam/` | Original OBAD-CAM artwork only; never restore SolidCraft marks |
+| Updater | `crates/ui-egui/src/update.rs` | OBAD-CAM feed and OBAD-CAM-only release URL prefixes |
+| Windows installer | `assets/platforms/windows/solidcraft.wxs`, `.wxl`, `-registry.wxi` | OBAD-CAM Package/UpgradeCode/shortcut/registry; keep internal component IDs |
+| Settings and data | `apps/solidcraft/src/main.rs`, `crates/engine/src/recovery.rs` | `OBAD-CAM` / `obad-cam` directories |
+| Tests that pin names | title, About, startup and document-title tests | Assert `brand::PRODUCT_NAME`, not a literal |
+
+Keep internal crate, package, binary and file-format identifiers as `solidcraft*`. Renaming
+them would create large, permanent conflicts and break upstream-compatible file formats.
+User-visible identity is translated at the small set of call sites above.
+
+## Verifying a sync
+
+```powershell
+git fsck --connectivity-only
+git status --short
+cargo metadata --no-deps --format-version 1 > $null
+cargo check --locked -p solidcraft-theme -p solidcraft-viewport -p solidcraft-ui-egui -p solidcraft
+cargo test --locked -p solidcraft-viewport app_icon
+cargo test --locked -p solidcraft-ui-egui window_title
+```
+
+Identity checks (no GUI required):
+
+```powershell
+# The feed must be OBAD-CAM, never SolidCraft.
+Select-String crates/ui-egui/src/update.rs -Pattern 'OBAD-CAM'
+# Windows metadata and installer identity.
+Select-String apps/solidcraft/build.rs,assets/platforms/windows/solidcraft.wxs -Pattern 'OBAD-CAM'
+```
+
+## Rollback
+
+If a sync fails verification, delete the sync branch and keep `main` as it was:
+
+```powershell
+git switch main
+git branch -D sync/upstream-YYYYMMDD
+```
+
+No published commit is removed. A bad sync that already reached `main` is corrected by a
+new commit or a revert, not by force-pushing `main`.
+
+## Solidcore subtree
+
+The kernel lives in `solidcore/`, vendored with history. Upstream owns that subtree and
+mirrors it to its own repository. OBAD-CAM kernel changes should go through the kernel
+interface (`kernel-api`) or be proposed upstream; do not rewrite `solidcore/` merely for
+branding. A sync may update the whole subtree as one unit.
